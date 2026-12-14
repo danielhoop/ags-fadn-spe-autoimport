@@ -3,3 +3,5 @@
 .venv-wsl/
 .tmp/
 tests/data
+/artifacts/
+/docling-models/

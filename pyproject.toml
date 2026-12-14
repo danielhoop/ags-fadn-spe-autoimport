@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spe-autoimport"
+version = "0.1.0"
+description = "Structured local PDF conversion for SpE autoimport"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "docling==2.159.0",
+]
+
+[project.scripts]
+spe-autoimport = "spe_autoimport.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
