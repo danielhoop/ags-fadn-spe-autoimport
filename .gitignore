@@ -1,0 +1,5 @@
+.agent_orch
+.venv/
+.venv-wsl/
+.tmp/
+tests/data
