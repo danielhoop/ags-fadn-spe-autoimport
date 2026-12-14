@@ -17,6 +17,8 @@ def convert_pdf_worker(
     timeout_seconds: float,
     ocr_language: str,
     artifacts_path: str | None,
+    max_pages: int,
+    max_file_bytes: int,
 ) -> None:
     """Convert one PDF and serialize the lossless Docling document structure."""
     source = Path(input_path)
@@ -49,7 +51,11 @@ def convert_pdf_worker(
                 InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
             },
         )
-        result = converter.convert(source)
+        result = converter.convert(
+            source,
+            max_num_pages=max_pages,
+            max_file_size=max_file_bytes,
+        )
         status = _status_name(result.status)
         if status not in {"success", "partial_success"}:
             raise RuntimeError(f"Docling returned conversion status {status!r}")
@@ -66,6 +72,12 @@ def convert_pdf_worker(
                 "version": docling_version,
                 "status": status,
                 "ocr": {"engine": "rapidocr", "language": ocr_language},
+                "limits": {
+                    "timeout_seconds": timeout_seconds,
+                    "max_pages": max_pages,
+                    "max_file_bytes": max_file_bytes,
+                },
+                "errors": _serialize_errors(getattr(result, "errors", [])),
             },
             # Docling's complete typed document export retains ordered text,
             # section headings, table cells, page map, and item provenance.
@@ -93,6 +105,18 @@ def _sha256_file(path: Path) -> str:
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def _serialize_errors(errors: object) -> list[object]:
+    serialized: list[object] = []
+    if not isinstance(errors, (list, tuple)):
+        return serialized
+    for error in errors:
+        if hasattr(error, "model_dump"):
+            serialized.append(error.model_dump(mode="json"))
+        else:
+            serialized.append(str(error))
+    return serialized
 
 
 def _write_error(path: Path, kind: str, error: BaseException) -> None:

@@ -27,6 +27,8 @@ def successful_worker(
     timeout_seconds: float,
     ocr_language: str,
     artifacts_path: str | None,
+    max_pages: int,
+    max_file_bytes: int,
 ) -> None:
     Path(artifact_path).write_text(
         json.dumps({
@@ -47,6 +49,8 @@ def failing_worker(
     timeout_seconds: float,
     ocr_language: str,
     artifacts_path: str | None,
+    max_pages: int,
+    max_file_bytes: int,
 ) -> None:
     Path(error_path).write_text(
         json.dumps({"kind": "conversion_failure", "message": "controlled failure"}),
@@ -62,6 +66,8 @@ def slow_worker(
     timeout_seconds: float,
     ocr_language: str,
     artifacts_path: str | None,
+    max_pages: int,
+    max_file_bytes: int,
 ) -> None:
     time.sleep(60)
 

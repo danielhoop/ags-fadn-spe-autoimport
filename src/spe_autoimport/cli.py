@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Sequence
 
+from spe_autoimport.batch import (
+    DEFAULT_MAX_DOCUMENTS,
+    DEFAULT_MAX_TOTAL_BYTES,
+    ImportBatchConfig,
+    ImportBatchConverter,
+    ImportMetadata,
+    ImportRequest,
+)
 from spe_autoimport.conversion import (
     ConversionAdapter,
     ConversionConfig,
     ConversionError,
+    DEFAULT_MAX_FILE_BYTES,
+    DEFAULT_MAX_PAGES,
     DEFAULT_TIMEOUT_SECONDS,
     MAX_TIMEOUT_SECONDS,
 )
@@ -53,6 +64,63 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="pre-downloaded Docling model artifacts directory for offline use",
     )
+
+    batch_parser = subparsers.add_parser(
+        "convert-import",
+        help="convert an ordered document list for one farm and financial year",
+    )
+    batch_parser.add_argument("--import-id", required=True)
+    batch_parser.add_argument("--farm-id", required=True)
+    batch_parser.add_argument("--farm-name")
+    batch_parser.add_argument("--financial-year", required=True, type=int)
+    batch_parser.add_argument(
+        "--document",
+        dest="documents",
+        action="append",
+        required=True,
+        type=Path,
+        help="local PDF in caller order; repeat once per document",
+    )
+    batch_parser.add_argument("--output", required=True, type=Path)
+    batch_parser.add_argument(
+        "--timeout-seconds",
+        type=float,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        help="hard per-document timeout (default: 600)",
+    )
+    batch_parser.add_argument(
+        "--max-batch-seconds",
+        type=float,
+        default=3600.0,
+        help="batch conversion deadline in seconds (default: 3600)",
+    )
+    batch_parser.add_argument(
+        "--ocr-language",
+        default="iso:de",
+        help="RapidOCR language tag (default: iso:de)",
+    )
+    batch_parser.add_argument("--work-root", type=Path)
+    batch_parser.add_argument("--artifacts-path", type=Path)
+    batch_parser.add_argument(
+        "--max-documents",
+        type=int,
+        default=DEFAULT_MAX_DOCUMENTS,
+    )
+    batch_parser.add_argument(
+        "--max-document-bytes",
+        type=int,
+        default=DEFAULT_MAX_FILE_BYTES,
+    )
+    batch_parser.add_argument(
+        "--max-total-bytes",
+        type=int,
+        default=DEFAULT_MAX_TOTAL_BYTES,
+    )
+    batch_parser.add_argument(
+        "--max-pages-per-document",
+        type=int,
+        default=DEFAULT_MAX_PAGES,
+    )
     return parser
 
 
@@ -75,6 +143,50 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         print(f"Wrote structured Docling artifact: {artifact}")
         return 0
+
+    if args.command == "convert-import":
+        try:
+            limits = ImportBatchConfig(
+                document_timeout_seconds=args.timeout_seconds,
+                max_batch_duration_seconds=args.max_batch_seconds,
+                max_documents=args.max_documents,
+                max_document_bytes=args.max_document_bytes,
+                max_total_bytes=args.max_total_bytes,
+                max_pages_per_document=args.max_pages_per_document,
+                work_root=args.work_root,
+            )
+            adapter = ConversionAdapter(
+                ConversionConfig(
+                    timeout_seconds=args.timeout_seconds,
+                    ocr_language=args.ocr_language,
+                    work_root=args.work_root,
+                    artifacts_path=args.artifacts_path,
+                    max_file_bytes=limits.max_document_bytes,
+                    max_pages=limits.max_pages_per_document,
+                )
+            )
+            request = ImportRequest(
+                metadata=ImportMetadata(
+                    import_id=args.import_id,
+                    farm_id=args.farm_id,
+                    farm_name=args.farm_name,
+                    financial_year=args.financial_year,
+                ),
+                documents=tuple(args.documents),
+            )
+            artifact = ImportBatchConverter(adapter, limits).convert(
+                request,
+                args.output,
+            )
+            payload = json.loads(artifact.read_text(encoding="utf-8"))
+        except (ConversionError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(
+            f"Wrote ordered import artifact ({payload.get('status', 'unknown')}): "
+            f"{artifact}"
+        )
+        return 2 if payload.get("status") in {"failed", "timed_out", "cancelled"} else 0
 
     parser.error(f"unsupported command: {args.command}")
     return 2

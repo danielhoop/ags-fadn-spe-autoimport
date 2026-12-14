@@ -18,6 +18,10 @@ from spe_autoimport._docling_worker import convert_pdf_worker
 
 DEFAULT_TIMEOUT_SECONDS = 600.0
 MAX_TIMEOUT_SECONDS = 3600.0
+DEFAULT_MAX_FILE_BYTES = 50 * 1024 * 1024
+DEFAULT_MAX_PAGES = 1000
+HARD_MAX_FILE_BYTES = 1024 * 1024 * 1024
+HARD_MAX_PAGES = 10_000
 WORKER_STOP_GRACE_SECONDS = 2.0
 POLL_INTERVAL_SECONDS = 0.1
 
@@ -63,6 +67,8 @@ class ConversionConfig:
     ocr_language: str = "iso:de"
     work_root: Path | None = None
     artifacts_path: Path | None = None
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
+    max_pages: int = DEFAULT_MAX_PAGES
 
     def __post_init__(self) -> None:
         timeout = self.timeout_seconds
@@ -72,6 +78,14 @@ class ConversionConfig:
             raise ValueError("timeout_seconds must be greater than 0 and at most 3600")
         if not isinstance(self.ocr_language, str) or not self.ocr_language.strip():
             raise ValueError("ocr_language must be a non-empty Docling language tag")
+        for field_name in ("max_file_bytes", "max_pages"):
+            value = getattr(self, field_name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{field_name} must be a positive integer")
+        if self.max_file_bytes > HARD_MAX_FILE_BYTES:
+            raise ValueError(f"max_file_bytes must not exceed {HARD_MAX_FILE_BYTES}")
+        if self.max_pages > HARD_MAX_PAGES:
+            raise ValueError(f"max_pages must not exceed {HARD_MAX_PAGES}")
 
 
 class PdfConversionPort(Protocol):
@@ -83,6 +97,9 @@ class PdfConversionPort(Protocol):
         output_json: Path | str,
         *,
         cancellation_event: threading.Event | None = None,
+        timeout_seconds: float | None = None,
+        max_file_bytes: int | None = None,
+        max_pages: int | None = None,
     ) -> Path: ...
 
 
@@ -98,9 +115,7 @@ class ConversionAdapter(PdfConversionPort):
         self,
         config: ConversionConfig | None = None,
         *,
-        worker_target: Callable[
-            [str, str, str, float, str, str | None], None
-        ] = convert_pdf_worker,
+        worker_target: Callable[..., None] = convert_pdf_worker,
     ) -> None:
         self.config = config or ConversionConfig()
         self._worker_target = worker_target
@@ -111,11 +126,45 @@ class ConversionAdapter(PdfConversionPort):
         output_json: Path | str,
         *,
         cancellation_event: threading.Event | None = None,
+        timeout_seconds: float | None = None,
+        max_file_bytes: int | None = None,
+        max_pages: int | None = None,
     ) -> Path:
         """Convert ``input_pdf`` and atomically write a Docling JSON artifact."""
+        timeout = (
+            self.config.timeout_seconds
+            if timeout_seconds is None
+            else timeout_seconds
+        )
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+            or timeout > MAX_TIMEOUT_SECONDS
+        ):
+            raise ValueError(
+                f"timeout_seconds must be greater than 0 and at most {MAX_TIMEOUT_SECONDS:g}"
+            )
+        for name, value in (("max_file_bytes", max_file_bytes), ("max_pages", max_pages)):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+            ):
+                raise ValueError(f"{name} must be a positive integer")
+        file_limit = min(self.config.max_file_bytes, max_file_bytes or self.config.max_file_bytes)
+        page_limit = min(self.config.max_pages, max_pages or self.config.max_pages)
         source = Path(input_pdf).expanduser().resolve()
         destination = Path(output_json).expanduser().resolve()
         self._validate_paths(source, destination)
+        try:
+            file_size = source.stat().st_size
+        except OSError as exc:
+            raise ConversionFailed(f"Could not inspect input PDF {source}: {exc}") from exc
+        if file_size > file_limit:
+            raise ConversionFailed(
+                f"Input PDF is {file_size} bytes; the configured limit is "
+                f"{file_limit} bytes: {source}"
+            )
 
         work_root = self.config.work_root
         if work_root is not None:
@@ -143,15 +192,17 @@ class ConversionAdapter(PdfConversionPort):
                     str(source),
                     str(artifact_path),
                     str(error_path),
-                    self.config.timeout_seconds,
+                    timeout,
                     self.config.ocr_language,
                     artifacts_path,
+                    page_limit,
+                    file_limit,
                 ),
             ),
             name="spe-autoimport-docling-worker",
         )
 
-        deadline = time.monotonic() + self.config.timeout_seconds
+        deadline = time.monotonic() + timeout
         try:
             process.start()
         except Exception as exc:
@@ -171,7 +222,7 @@ class ConversionAdapter(PdfConversionPort):
                     self._stop_worker(process)
                     raise ConversionTimedOut(
                         "Docling exceeded the configured conversion timeout "
-                        f"of {self.config.timeout_seconds:g} seconds; the worker "
+                        f"of {timeout:g} seconds; the worker "
                         "was stopped and its temporary files were removed"
                     )
                 process.join(min(remaining, POLL_INTERVAL_SECONDS))
@@ -181,7 +232,7 @@ class ConversionAdapter(PdfConversionPort):
             if time.monotonic() >= deadline:
                 raise ConversionTimedOut(
                     "Docling completed after the configured conversion timeout "
-                    f"of {self.config.timeout_seconds:g} seconds"
+                    f"of {timeout:g} seconds"
                 )
             if error_path.is_file():
                 self._raise_worker_error(error_path, process.exitcode)

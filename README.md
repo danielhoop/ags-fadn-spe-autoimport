@@ -1,9 +1,10 @@
 # SpE autoimport: local Docling conversion
 
-This first vertical slice converts one existing server-local PDF through
-Docling's Python API. It writes the complete structured `DoclingDocument` JSON,
-including reading order, headings, tables, pages, and item provenance. It does
-not flatten the source to plain text or start an HTTP service.
+This local conversion slice accepts one PDF or an explicitly ordered PDF batch
+and invokes Docling's Python API. It retains the complete structured
+`DoclingDocument`, document boundaries, headings, tables, pages, and item
+provenance. It does not flatten the source to plain text or start an HTTP
+service.
 
 ## Supported environment and dependency versions
 
@@ -62,6 +63,59 @@ conversion status, and actual Docling package version. `document` is the full
 lossless Docling export, which retains table grids and layout provenance for
 later extraction and LLM steps.
 
+## Ordered import batches
+
+One import represents one farm and financial year. Supply its identity and
+reporting year explicitly, then repeat `--document` once per PDF in the order
+to preserve. `--farm-name` is optional context for identity conflict checks.
+Use the reviewed farm ID and financial year for the import; the sample command
+leaves those values as placeholders so it does not assign metadata to the
+source statement.
+
+```powershell
+.\.venv\Scripts\spe-autoimport.exe convert-import `
+  --import-id "<stable-import-id>" `
+  --farm-id "<reviewed-farm-id>" `
+  --farm-name "<reviewed-farm-name>" `
+  --financial-year <reviewed-year> `
+  --document "tests/data/abschluesse/Agro-Office.pdf" `
+  --document "<second-pdf-for-the-same-farm-and-year>" `
+  --output "artifacts/import.docling.json" `
+  --ocr-language "iso:de" `
+  --timeout-seconds 600 `
+  --max-batch-seconds 3600 `
+  --work-root ".tmp/docling"
+```
+
+The example's metadata placeholders must be replaced with the import's reviewed
+values. Each document keeps its caller order, path, content hash, stable
+document ID, and page IDs. The ID combines its resolved path and content hash;
+repeated identical inputs from the same path receive separate occurrence IDs.
+Page text evidence points to Docling text item references. Each table retains
+its original Docling item and a whitespace-normalized cell grid with table and
+page IDs. The raw `docling_document` remains intact in the artifact.
+
+Conversion failures, unreadable files, timeouts, partial results, and empty
+extraction are represented as per-document diagnostics; later documents still
+run when an earlier one fails. The import has `needs_review: true` whenever
+diagnostics are present. Resource defaults cap a batch at 20 PDFs, 50 MiB per
+PDF, 100 MiB total input, 1,000 pages per PDF, 600 seconds per PDF, and 3,600
+seconds per import. A normalized table is limited to 100,000 cells; an oversized
+normalized view is marked truncated while its original table is retained.
+The batch deadline is checked between documents and bounds each worker's
+remaining conversion time; input preflight and artifact serialization are not
+independently interrupted by that deadline.
+
+Year conflict checks only treat explicitly labelled `Berichtsjahr`,
+`Geschäftsjahr`, or `Rechnungsjahr` values as current-year evidence. Entity
+checks use explicitly labelled lines such as `Betrieb:` or `Firma:`. Candidates
+retain their source item and page references. These checks are conservative
+signals for review, not a complete extraction of year or farm identity; absence
+of a candidate does not establish a match. OCR text is preserved with page
+references and the configured OCR language. Docling does not provide a
+per-character confidence score in this artifact, so OCR output still needs
+human review where the source is unclear.
+
 ## Timeouts, cancellation, and errors
 
 Each conversion runs in its own spawned Python worker process with a private
@@ -88,9 +142,19 @@ repository root:
 .\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" --output "artifacts/Agro-Office.docling.json" --timeout-seconds 600 --work-root ".tmp/docling"
 ```
 
-The tests use controlled worker fixtures and cover success, conversion errors,
-timeout, cancellation, temporary-directory cleanup, and paths containing
-spaces. The real-PDF command must be run separately to record observed Docling
-version, environment, elapsed time, and page/table evidence. That runtime
-evidence is pending; no generated artifact or model cache is committed.
+The controlled adapter and batch tests cover success, ordering, same-name
+provenance, conversion errors, timeout/cancellation, table evidence, and
+temporary-directory cleanup with paths containing spaces. The real scanned-PDF
+OCR check is opt-in and requires a source PDF that has first been confirmed to
+be image-only:
+
+```powershell
+$env:SPE_AUTOIMPORT_SCANNED_PDF = "<reviewed-image-only-pdf-path>"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_docling_ocr_integration.py"
+```
+
+The real-PDF commands must be run separately to record the actual Docling
+version, environment, elapsed time, page/table counts, OCR text evidence, and
+the source's image-only status. Runtime verification and that evidence are
+pending; no generated artifact or model cache is committed.
 
