@@ -1,0 +1,2 @@
+# Run from the repository root: install the package and its dependencies from pyproject.toml.
+-e .

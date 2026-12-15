@@ -9,7 +9,7 @@ description = "Structured local PDF conversion for SpE autoimport"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "docling==2.159.0",
+    "docling[rapidocr]==2.159.0",
 ]
 
 [project.scripts]

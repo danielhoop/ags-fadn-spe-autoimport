@@ -297,7 +297,7 @@ class ConversionAdapter(PdfConversionPort):
         if error.get("kind") == "missing_runtime":
             raise DoclingRuntimeMissing(
                 "Docling is unavailable in the active Python environment. "
-                "Install the project with `python -m pip install -r requirements.txt`. "
+                "Install the project from the repository root with `python -m pip install -r scripts/requirements.txt`. "
                 f"Details: {message}"
             )
         if error.get("kind") == "conversion_failure":

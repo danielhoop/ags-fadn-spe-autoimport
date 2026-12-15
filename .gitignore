@@ -5,3 +5,5 @@
 tests/data
 /artifacts/
 /docling-models/
+*.egg-info/
+__pycache__/

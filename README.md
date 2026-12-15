@@ -10,37 +10,39 @@ service.
 
 - Python 3.13 (the project environment requirement; Docling 2.159.0 supports
   Python 3.13).
-- Docling 2.159.0, pinned in `pyproject.toml`. The standard Docling package
-  includes RapidOCR, selected explicitly for the PDF pipeline. OCR defaults to
-  German (`iso:de`) and can be changed with `--ocr-language`.
+- `docling[rapidocr]==2.159.0`, pinned in `pyproject.toml`. The `rapidocr`
+  extra installs RapidOCR with its ONNX Runtime backend, which the PDF pipeline
+  selects explicitly. OCR defaults to German (`iso:de`) and can be changed
+  with `--ocr-language`.
 - Windows, Linux, and macOS are supported by Docling; the project run commands
   below use Windows PowerShell.
 
-Docling downloads PDF layout, table, and OCR model assets on first use. That
-first conversion needs network access to the model repository unless assets
-were fetched ahead of time. The default cache is shared at the user level, not
-inside the request workspace or the output artifact. For an explicit offline
-setup, prefetch the assets and pass their directory to `--artifacts-path`:
+## Set up for first use
+
+Use one setup command for the server's operating system. Each script creates
+the project virtual environment, installs the pinned dependencies (including
+ONNX Runtime), and downloads Docling models into the ignored project-local
+`docling-models/` directory if it is empty. It does not install Python packages
+globally. The first setup needs network access to the package index and model
+repository.
+
+Windows Server, from the repository root in PowerShell:
 
 ```powershell
-docling-tools models download --output-dir "C:\Docling Models" --rapidocr-backend-lang onnxruntime:de
+.\scripts\setup-windows.ps1
 ```
 
-The exact model set may vary with Docling defaults. Keep this cache outside the
-repository; `.gitignore` excludes generated artifacts and model caches.
+Linux server, from the repository root:
 
-## Clean checkout installation
-
-From the repository root in Windows PowerShell:
-
-```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```bash
+bash ./scripts/setup-linux.sh
 ```
 
-`requirements.txt` installs this package in editable mode. The package metadata
-pins Docling; the isolated worker runs with the same `.venv` interpreter as the
-CLI.
+Python 3.13 must already be installed. The Linux server also needs Python's
+`venv` support. If you want to refresh already-downloaded models, rerun the
+Windows script with `-RefreshModels` or the Linux script with
+`--refresh-models`. The root-level `/docling-models/` ignore rule keeps the
+model files out of version control.
 
 ## Convert the sample PDF
 
@@ -48,15 +50,15 @@ CLI.
 .\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" `
   --output "artifacts/Agro-Office.docling.json" `
   --ocr-language "iso:de" `
+  --artifacts-path ".\docling-models" `
   --timeout-seconds 600 `
   --work-root ".tmp/docling"
 ```
 
-Use `--artifacts-path "C:\Docling Models"` for a preloaded cache. Output parent
-directories are created as needed. The output is replaced atomically only
-after a successful conversion. Open the resulting JSON and inspect
-`conversion.version`, `document.texts`, `document.tables`, `document.pages`, and
-each item's `prov` entries for page references.
+Output parent directories are created as needed. The output is replaced
+atomically only after a successful conversion. Open the resulting JSON and
+inspect `conversion.version`, `document.texts`, `document.tables`,
+`document.pages`, and each item's `prov` entries for page references.
 
 The artifact envelope records the input file name, server-local path, SHA-256,
 conversion status, and actual Docling package version. `document` is the full
@@ -82,6 +84,7 @@ source statement.
   --document "<second-pdf-for-the-same-farm-and-year>" `
   --output "artifacts/import.docling.json" `
   --ocr-language "iso:de" `
+  --artifacts-path ".\docling-models" `
   --timeout-seconds 600 `
   --max-batch-seconds 3600 `
   --work-root ".tmp/docling"
@@ -139,7 +142,7 @@ repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
-.\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" --output "artifacts/Agro-Office.docling.json" --timeout-seconds 600 --work-root ".tmp/docling"
+.\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" --output "artifacts/Agro-Office.docling.json" --artifacts-path ".\docling-models" --timeout-seconds 600 --work-root ".tmp/docling"
 ```
 
 The controlled adapter and batch tests cover success, ordering, same-name
