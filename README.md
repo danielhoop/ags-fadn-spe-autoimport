@@ -14,17 +14,23 @@ service.
   extra installs RapidOCR with its ONNX Runtime backend, which the PDF pipeline
   selects explicitly. OCR defaults to German (`iso:de`) and can be changed
   with `--ocr-language`.
-- Windows, Linux, and macOS are supported by Docling; the project run commands
-  below use Windows PowerShell.
+- `scripts/constraints-py313.txt` pins the Docling runtime dependency versions
+  for the supported Python 3.13 environment. `scripts/requirements.txt` applies
+  these constraints during installation.
+- This task's supported setup and acceptance environment is Windows with Python
+  3.13. Linux and WSL compatibility are deferred to the final Linux
+  compatibility task; the existing Linux setup script is preserved.
 
 ## Set up for first use
 
-Use one setup command for the server's operating system. Each script creates
-the project virtual environment, installs the pinned dependencies (including
-ONNX Runtime), and downloads Docling models into the ignored project-local
-`docling-models/` directory if it is empty. It does not install Python packages
-globally. The first setup needs network access to the package index and model
-repository.
+For the supported Windows environment, the setup script creates the project
+virtual environment, installs the constrained dependencies (including ONNX
+Runtime), and downloads Docling models into the ignored project-local
+`docling-models/` directory. It reuses that directory only when its versioned
+manifest is valid and all recorded files still match their downloaded sizes.
+An incomplete or changed cache is downloaded again. Setup does not install
+Python packages globally. First setup needs network access to the package
+index and model repository.
 
 Windows Server, from the repository root in PowerShell:
 
@@ -32,17 +38,13 @@ Windows Server, from the repository root in PowerShell:
 .\scripts\setup-windows.ps1
 ```
 
-Linux server, from the repository root:
+The existing Linux setup script is retained at `scripts/setup-linux.sh`.
+Linux setup and compatibility verification are deferred to the final Linux
+compatibility task.
 
-```bash
-bash ./scripts/setup-linux.sh
-```
-
-Python 3.13 must already be installed. The Linux server also needs Python's
-`venv` support. If you want to refresh already-downloaded models, rerun the
-Windows script with `-RefreshModels` or the Linux script with
-`--refresh-models`. The root-level `/docling-models/` ignore rule keeps the
-model files out of version control.
+Python 3.13 must already be installed. To refresh already-downloaded models,
+rerun the Windows script with `-RefreshModels`. The root-level
+`/docling-models/` ignore rule keeps the model files out of version control.
 
 ## Convert the sample PDF
 
@@ -134,16 +136,38 @@ missing, conversion fails, the worker crashes, or conversion times out. A
 partial-success Docling result is retained with its status in the artifact so
 downstream code can distinguish it from a full success.
 
-## Focused verification for a later runtime-enabled run
+## Focused verification
 
-This implementation phase did not run tests, install dependencies, or execute
-Docling. Once runtime verification is authorized, use these commands from the
-repository root:
+On 2026-12-15, Windows with Python 3.13.12 and Docling 2.159.0 converted the
+sample successfully with no conversion errors: 18 pages, 30 tables, and 86
+text items. The first table has page 2 provenance and its cells retain row and
+column indexes, spans, and bounding boxes. The artifact and local model cache
+are ignored by Git. That conversion used the previously downloaded local model
+cache.
+
+After adding the constraints file and model manifest checks, the constrained
+`pip install -r scripts/requirements.txt` completed in the project Python
+3.13.12 environment; `pip check` found no broken requirements. The focused
+suite ran 19 tests: 18 passed and the opt-in OCR test was skipped. This was run
+from the working tree, not a separate clean checkout, and did not repeat the
+model repository download. The sandbox's default temporary path caused
+setuptools to fail on braces in its path; setting `TEMP` and `TMP` to the
+project-local `.tmp` directory allowed the install to complete. To repeat the
+focused checks from the repository root:
 
 ```powershell
+$env:TEMP = Join-Path (Get-Location) ".tmp"
+$env:TMP = Join-Path (Get-Location) ".tmp"
+.\.venv\Scripts\python.exe -m pip install -r scripts/requirements.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
+.\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" --output "artifacts/Agro-Office.docling.json" --artifacts-path ".\docling-models" --timeout-seconds 600 --work-root ".tmp/docling"
 ```
+
+The model setup tests use a controlled downloader to check incomplete caches,
+changed-size OCR model repair with forced download, manifest validation,
+refreshes, and failed downloads. The PowerShell parser check passed. Linux
+compatibility checks are deferred with the Linux platform scope.
 
 The controlled adapter and batch tests cover success, ordering, same-name
 provenance, conversion errors, timeout/cancellation, table evidence, and
@@ -156,8 +180,6 @@ $env:SPE_AUTOIMPORT_SCANNED_PDF = "<reviewed-image-only-pdf-path>"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_docling_ocr_integration.py"
 ```
 
-The real-PDF commands must be run separately to record the actual Docling
-version, environment, elapsed time, page/table counts, OCR text evidence, and
-the source's image-only status. Runtime verification and that evidence are
-pending; no generated artifact or model cache is committed.
+The scanned-PDF check requires separate evidence of the source's image-only
+status and OCR text; it was not performed in the run above.
 

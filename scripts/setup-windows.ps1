@@ -42,20 +42,18 @@ try {
     }
 
     $ModelDirectory = Join-Path $RepositoryRoot "docling-models"
-    $ExistingModels = @()
-    if (Test-Path -LiteralPath $ModelDirectory -PathType Container) {
-        $ExistingModels = @(Get-ChildItem -LiteralPath $ModelDirectory -Force)
+    $ModelSetupScript = Join-Path $PSScriptRoot "..\src\spe_autoimport\model_setup.py"
+    $ModelSetupArguments = @(
+        $ModelSetupScript,
+        "--model-directory", $ModelDirectory,
+        "--docling-tools", $DoclingTools
+    )
+    if ($RefreshModels) {
+        $ModelSetupArguments += "--refresh"
     }
-
-    if ($RefreshModels -or $ExistingModels.Count -eq 0) {
-        New-Item -ItemType Directory -Path $ModelDirectory -Force | Out-Null
-        & $DoclingTools models download --output-dir $ModelDirectory --rapidocr-backend-lang "onnxruntime:de"
-        if ($LASTEXITCODE -ne 0) {
-            throw "Docling model download failed. Check model-repository connectivity and rerun this script."
-        }
-    }
-    else {
-        Write-Host "Existing Docling model files found; skipping download. Use -RefreshModels to download again."
+    & $VenvPython @ModelSetupArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Docling model setup failed. Check model-repository connectivity and rerun this script."
     }
 
     Write-Host "Setup complete. The project virtual environment and local Docling models are ready."

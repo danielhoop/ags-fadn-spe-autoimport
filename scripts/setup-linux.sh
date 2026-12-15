@@ -47,18 +47,18 @@ if [[ ! -x "$docling_tools" ]]; then
 fi
 
 model_directory="$repository_root/docling-models"
-mkdir -p "$model_directory"
-shopt -s nullglob dotglob
-existing_models=("$model_directory"/*)
-shopt -u nullglob dotglob
-
-if (( refresh_models )) || (( ${#existing_models[@]} == 0 )); then
-  if ! "$docling_tools" models download --output-dir "$model_directory" --rapidocr-backend-lang "onnxruntime:de"; then
-    echo "Docling model download failed. Check model-repository connectivity and rerun this script." >&2
-    exit 1
-  fi
-else
-  echo "Existing Docling model files found; skipping download. Use --refresh-models to download again."
+model_setup_script="$repository_root/src/spe_autoimport/model_setup.py"
+model_setup_arguments=(
+  "$model_setup_script"
+  --model-directory "$model_directory"
+  --docling-tools "$docling_tools"
+)
+if (( refresh_models )); then
+  model_setup_arguments+=(--refresh)
+fi
+if ! "$venv_python" "${model_setup_arguments[@]}"; then
+  echo "Docling model setup failed. Check model-repository connectivity and rerun this script." >&2
+  exit 1
 fi
 
 echo "Setup complete. The project virtual environment and local Docling models are ready."
