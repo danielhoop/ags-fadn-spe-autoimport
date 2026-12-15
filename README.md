@@ -145,20 +145,21 @@ column indexes, spans, and bounding boxes. The artifact and local model cache
 are ignored by Git. That conversion used the previously downloaded local model
 cache.
 
-After adding the constraints file and model manifest checks, the constrained
+After adding the constraints file, model manifest checks, span-aware table
+overlap detection, and the derived OCR fixture, the constrained
 `pip install -r scripts/requirements.txt` completed in the project Python
 3.13.12 environment; `pip check` found no broken requirements. The focused
-suite ran 19 tests: 18 passed and the opt-in OCR test was skipped. This was run
-from the working tree, not a separate clean checkout, and did not repeat the
-model repository download. The sandbox's default temporary path caused
-setuptools to fail on braces in its path; setting `TEMP` and `TMP` to the
-project-local `.tmp` directory allowed the install to complete. To repeat the
-focused checks from the repository root:
+suite ran 22 tests and all passed, including real Docling OCR on the derived
+fixture. This was run from the working tree, not a separate clean checkout, and
+did not repeat the model repository download. The sandbox's default temporary
+path caused setuptools to fail on braces in its path; setting `TEMP` and `TMP`
+to the project-local `.tmp` directory allowed the install to complete. To
+repeat the focused checks from the repository root:
 
 ```powershell
 $env:TEMP = Join-Path (Get-Location) ".tmp"
 $env:TMP = Join-Path (Get-Location) ".tmp"
-.\.venv\Scripts\python.exe -m pip install -r scripts/requirements.txt
+.\scripts\setup-windows.ps1
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\spe-autoimport.exe convert "tests/data/abschluesse/Agro-Office.pdf" --output "artifacts/Agro-Office.docling.json" --artifacts-path ".\docling-models" --timeout-seconds 600 --work-root ".tmp/docling"
@@ -171,15 +172,21 @@ compatibility checks are deferred with the Linux platform scope.
 
 The controlled adapter and batch tests cover success, ordering, same-name
 provenance, conversion errors, timeout/cancellation, table evidence, and
-temporary-directory cleanup with paths containing spaces. The real scanned-PDF
-OCR check is opt-in and requires a source PDF that has first been confirmed to
-be image-only:
+temporary-directory cleanup with paths containing spaces.
+
+The repeatable OCR fixture at
+`tests/fixtures/scanned-agro-office-page-2.pdf` is a one-page raster rendering
+of page 2 from `tests/data/abschluesse/Agro-Office.pdf`. The fixture contains no
+embedded text characters. With the local Docling models installed, real OCR
+recognizes the `Jahresrechnung 01.01.2018-31.12.2018` header and retains page 1
+provenance for its text and table evidence. The OCR integration test uses this
+fixture by default and runs as part of the focused suite; run it on its own with:
 
 ```powershell
-$env:SPE_AUTOIMPORT_SCANNED_PDF = "<reviewed-image-only-pdf-path>"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_docling_ocr_integration.py"
 ```
 
-The scanned-PDF check requires separate evidence of the source's image-only
-status and OCR text; it was not performed in the run above.
+The fixture represents one scanned statement page. Docling does not provide a
+per-character OCR confidence score, so ambiguous source text still requires
+human review.
 

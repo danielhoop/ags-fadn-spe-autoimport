@@ -35,6 +35,7 @@ DEFAULT_MAX_DOCUMENTS = 20
 DEFAULT_MAX_TOTAL_BYTES = 100 * 1024 * 1024
 MAX_NORMALIZED_TABLE_CELLS = 100_000
 MAX_ALIGNMENT_DIAGNOSTIC_CELL_IDS = 100
+MAX_SPAN_OVERLAP_SCAN_POSITIONS = 1_000_000
 HARD_MAX_DOCUMENTS = 100
 HARD_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 HARD_MAX_NORMALIZED_TABLE_CELLS = 100_000
@@ -971,17 +972,31 @@ def _normalize_table(
     normalized_cells: list[dict[str, Any]] = []
     occupied: dict[tuple[int, int], str] = {}
     overlapping_cell_ids: set[str] = set()
+    overlap_scan_positions = 0
+    overlap_scan_incomplete = False
     for record in cell_records:
         row = record["row_index"]
         column = record["column_index"]
         placed = row is not None and column is not None
         if placed:
-            position = (row, column)
-            previous_cell_id = occupied.get(position)
-            if previous_cell_id is not None:
-                overlapping_cell_ids.update((previous_cell_id, record["cell_id"]))
+            covered_positions = record["row_span"] * record["column_span"]
+            if overlap_scan_positions + covered_positions > MAX_SPAN_OVERLAP_SCAN_POSITIONS:
+                overlap_scan_incomplete = True
             else:
-                occupied[position] = record["cell_id"]
+                overlap_scan_positions += covered_positions
+                for covered_row in range(row, min(row + record["row_span"], row_count)):
+                    for covered_column in range(
+                        column,
+                        min(column + record["column_span"], column_count),
+                    ):
+                        position = (covered_row, covered_column)
+                        previous_cell_id = occupied.get(position)
+                        if previous_cell_id is not None:
+                            overlapping_cell_ids.update(
+                                (previous_cell_id, record["cell_id"])
+                            )
+                        else:
+                            occupied[position] = record["cell_id"]
             if row < row_count and column < column_count:
                 rows[row][column] = _normalize_text(record["raw_text"])
 
@@ -1018,18 +1033,36 @@ def _normalize_table(
         alignment_diagnostics.append(
             _alignment_diagnostic(
                 "overlapping_cell_alignment",
-                "Multiple cells start at the same normalized grid position; inspect their original geometry and spans",
+                "Multiple cells occupy at least one shared grid position after applying "
+                "their full row and column spans; inspect their original geometry",
                 overlapping_cell_ids,
             )
         )
+    if overlap_scan_incomplete:
+        alignment_diagnostics.append(
+            _alignment_diagnostic(
+                "span_overlap_scan_limit_exceeded",
+                "Full cell-span overlap validation exceeded its work limit; verify this grid manually",
+                [
+                    record["cell_id"]
+                    for record in cell_records
+                    if record["row_index"] is not None
+                    and record["column_index"] is not None
+                ],
+            )
+        )
     alignment_needs_review = bool(
-        inferred_cell_ids or unresolved_cell_ids or conflicting_cell_ids or overlapping_cell_ids
+        inferred_cell_ids
+        or unresolved_cell_ids
+        or conflicting_cell_ids
+        or overlapping_cell_ids
+        or overlap_scan_incomplete
     )
     if unresolved_cell_ids or conflicting_cell_ids:
         alignment_status = "incomplete"
     elif inferred_cell_ids:
         alignment_status = "geometry_assisted"
-    elif overlapping_cell_ids:
+    elif overlapping_cell_ids or overlap_scan_incomplete:
         alignment_status = "uncertain"
     else:
         alignment_status = "indexed"

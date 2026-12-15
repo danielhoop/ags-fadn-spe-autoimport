@@ -14,6 +14,7 @@ from spe_autoimport.batch import (
     ImportBatchConverter,
     ImportMetadata,
     ImportRequest,
+    _normalize_table,
 )
 from spe_autoimport.conversion import ConversionCancelled, ConversionTimedOut
 
@@ -119,6 +120,115 @@ class ControlledConverter:
         output = Path(output_json)
         output.write_text(json.dumps(payload), encoding="utf-8")
         return output
+
+
+class TableNormalizationSpanTests(unittest.TestCase):
+    def _normalize(self, cells: list[dict], rows: int, columns: int) -> dict:
+        return _normalize_table(
+            {
+                "data": {
+                    "num_rows": rows,
+                    "num_cols": columns,
+                    "table_cells": cells,
+                }
+            },
+            64,
+            document_id="doc-test",
+            table_id="table-test",
+            page_ids=["doc-test:page:00001"],
+        )
+
+    def test_column_span_overlap_requires_review(self) -> None:
+        normalized = self._normalize(
+            [
+                {
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 2,
+                    "text": "merged heading",
+                },
+                {
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 1,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "amount",
+                },
+            ],
+            rows=1,
+            columns=2,
+        )
+
+        self.assertEqual(normalized["alignment"]["status"], "uncertain")
+        self.assertTrue(normalized["alignment"]["needs_review"])
+        diagnostic = next(
+            item
+            for item in normalized["alignment"]["diagnostics"]
+            if item["code"] == "overlapping_cell_alignment"
+        )
+        self.assertEqual(
+            set(diagnostic["cell_ids"]),
+            {"table-test:cell:00001", "table-test:cell:00002"},
+        )
+
+    def test_row_span_overlap_requires_review(self) -> None:
+        normalized = self._normalize(
+            [
+                {
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "merged row label",
+                },
+                {
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "conflicting row label",
+                },
+            ],
+            rows=2,
+            columns=1,
+        )
+
+        self.assertEqual(normalized["alignment"]["status"], "uncertain")
+        self.assertTrue(normalized["alignment"]["needs_review"])
+        self.assertIn(
+            "overlapping_cell_alignment",
+            {item["code"] for item in normalized["alignment"]["diagnostics"]},
+        )
+
+    def test_touching_rectangles_without_shared_grid_positions_are_not_overlaps(self) -> None:
+        normalized = self._normalize(
+            [
+                {
+                    "start_row_offset_idx": 0,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 0,
+                    "end_col_offset_idx": 1,
+                    "text": "vertical cell",
+                },
+                {
+                    "start_row_offset_idx": 1,
+                    "end_row_offset_idx": 2,
+                    "start_col_offset_idx": 1,
+                    "end_col_offset_idx": 2,
+                    "text": "adjacent cell",
+                },
+            ],
+            rows=2,
+            columns=2,
+        )
+
+        self.assertEqual(normalized["alignment"]["status"], "indexed")
+        self.assertFalse(normalized["alignment"]["needs_review"])
+        self.assertNotIn(
+            "overlapping_cell_alignment",
+            {item["code"] for item in normalized["alignment"]["diagnostics"]},
+        )
 
 
 class ImportBatchConverterTests(unittest.TestCase):
