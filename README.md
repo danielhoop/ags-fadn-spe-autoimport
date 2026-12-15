@@ -111,6 +111,45 @@ The batch deadline is checked between documents and bounds each worker's
 remaining conversion time; input preflight and artifact serialization are not
 independently interrupted by that deadline.
 
+## Mapping and extraction contracts
+
+`data/account_mapping.json` is the read-only production mapping. The typed
+loader in `spe_autoimport.mapping` keeps the top-level `accounts` and
+`approximate` arrays separate, assigns stable JSON Pointer entry references,
+and records the file's SHA-256 as its mapping version. Missing `type` means
+`current`; only explicit `previous` entries map previous-period values. Account
+lookups retain every mapping relationship and expose multi-feature lookups as
+ambiguous. Approximate candidates are accepted only by entry reference, mapping
+version, an unnumbered source row, and a period matching the candidate type.
+Software detection remains diagnostic context; it does not select or restrict
+mapping groups. An unidentified program carries a review reason, while the
+shared mapping remains available.
+
+The confirmed rule for the later aggregation stage is to sum distinct
+contributing accounts mapped to the same feature and type. Do not double-count
+duplicate observations or add a total to the detail rows it covers; preserve
+uncertain overlaps for review.
+
+The provider-neutral dataclasses and schemas in `spe_autoimport.contracts`
+define compact source tables, extraction observations, final feature results,
+and review diagnostics. Financial amounts stay as `Decimal` values in Python
+and serialize only as fixed-point JSON strings, preserving missing values as
+`null` separately from zero. Schemas are packaged with the application and
+can be printed for an LLM or HTTP boundary:
+
+```powershell
+.\.venv\Scripts\spe-autoimport.exe schema extraction-response
+.\.venv\Scripts\spe-autoimport.exe schema compact-table
+.\.venv\Scripts\spe-autoimport.exe schema final-result
+```
+
+Run the focused mapping and contract checks with:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_contracts.py"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_mapping.py"
+```
+
 Year conflict checks only treat explicitly labelled `Berichtsjahr`,
 `Geschäftsjahr`, or `Rechnungsjahr` values as current-year evidence. Entity
 checks use explicitly labelled lines such as `Betrieb:` or `Firma:`. Candidates

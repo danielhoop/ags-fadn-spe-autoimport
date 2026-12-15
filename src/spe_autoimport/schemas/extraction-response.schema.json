@@ -1,0 +1,908 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saimo.example/spe-autoimport/extraction-response/v1",
+  "title": "Evidence backed extraction response",
+  "description": "Provider neutral extraction output. Amounts are fixed point decimal strings; feature aggregation is performed by Python.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mapping_version",
+    "software",
+    "column_classifications",
+    "observations",
+    "diagnostics",
+    "needs_review",
+    "review_reasons"
+  ],
+  "properties": {
+    "mapping_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "software": {
+      "$ref": "#/$defs/softwareEvidence"
+    },
+    "column_classifications": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/columnClassification"
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/observation"
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    },
+    "needs_review": {
+      "type": "boolean"
+    },
+    "review_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "sourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "document_id",
+        "page_id",
+        "table_id",
+        "row_id",
+        "column_id",
+        "cell_id",
+        "item_ref"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "table_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cell_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "columnClassification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column_id",
+        "raw_header",
+        "role",
+        "year",
+        "evidence_source_ids",
+        "method",
+        "needs_review",
+        "review_reasons"
+      ],
+      "properties": {
+        "column_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raw_header": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "current",
+            "previous",
+            "other",
+            "unknown"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1900,
+          "maximum": 2200
+        },
+        "evidence_source_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "method": {
+          "enum": [
+            "deterministic",
+            "llm",
+            "unknown"
+          ]
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              },
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "other",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "year": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "softwareEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "detected_software",
+        "candidates",
+        "evidence_source_ids",
+        "needs_review",
+        "review_reasons"
+      ],
+      "properties": {
+        "detected_software": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evidence_source_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              }
+            },
+            "required": [
+              "needs_review"
+            ]
+          },
+          "then": {
+            "properties": {
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "detected_software": {"const": null}
+            },
+            "required": ["detected_software"]
+          },
+          "then": {
+            "properties": {
+              "needs_review": {"const": true},
+              "review_reasons": {"minItems": 1}
+            }
+          }
+        }
+      ]
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_id",
+        "account_nr",
+        "raw_label",
+        "section_heading",
+        "column_header",
+        "column_role",
+        "year",
+        "raw_amount",
+        "normalized_amount",
+        "source_refs",
+        "mapping_method",
+        "mapping_entry_refs",
+        "proposed_entry_ref",
+        "candidate_entry_refs",
+        "match_reason",
+        "row_kind",
+        "needs_review",
+        "review_reasons",
+        "suspected_overlap_ids"
+      ],
+      "properties": {
+        "observation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "account_nr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "raw_label": {
+          "type": "string"
+        },
+        "section_heading": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_header": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_role": {
+          "enum": [
+            "current",
+            "previous",
+            "other",
+            "unknown"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1900,
+          "maximum": 2200
+        },
+        "raw_amount": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "normalized_amount": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/sourceReference"
+          }
+        },
+        "mapping_method": {
+          "enum": [
+            "account",
+            "approximate",
+            "unmatched"
+          ]
+        },
+        "mapping_entry_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "proposed_entry_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidate_entry_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "match_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_kind": {
+          "enum": [
+            "detail",
+            "subtotal",
+            "total",
+            "unknown"
+          ]
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "suspected_overlap_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mapping_method": {
+                "const": "account"
+              }
+            },
+            "required": [
+              "mapping_method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "account_nr": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mapping_method": {
+                "const": "approximate"
+              }
+            },
+            "required": [
+              "mapping_method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "account_nr": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "proposed_entry_ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "proposed_entry_ref"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mapping_method": {
+                "const": "approximate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              }
+            },
+            "required": [
+              "needs_review"
+            ]
+          },
+          "then": {
+            "properties": {
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "column_role": {
+                "enum": [
+                  "other",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "column_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "year": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "column_role": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "column_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              },
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "severity",
+        "source_ids",
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "source_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "details": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "mapping_version": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "software": {
+        "detected_software": "Agro-Office",
+        "candidates": ["Agro-Office"],
+        "evidence_source_ids": ["doc-software-evidence"],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "column_classifications": [
+        {
+          "column_id": "col-current",
+          "raw_header": "Berichtsjahr",
+          "role": "current",
+          "year": 2018,
+          "evidence_source_ids": [
+            "header-2018"
+          ],
+          "method": "deterministic",
+          "needs_review": false,
+          "review_reasons": []
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "obs-approx-1",
+          "account_nr": null,
+          "raw_label": "Mobile Sachanlagen",
+          "section_heading": "Investitionen",
+          "column_header": "Berichtsjahr",
+          "column_role": "current",
+          "year": 2018,
+          "raw_amount": "12'500.00",
+          "normalized_amount": "12500.00",
+          "source_refs": [
+            {
+              "source_id": "amount-approx-1",
+              "document_id": "doc-3",
+              "page_id": "doc-3:page:00001",
+              "table_id": "table-3",
+              "row_id": "row-5",
+              "column_id": "col-current",
+              "cell_id": "cell-approx-1",
+              "item_ref": "#/tables/0"
+            }
+          ],
+          "mapping_method": "approximate",
+          "mapping_entry_refs": [],
+          "proposed_entry_ref": "/approximate/1",
+          "candidate_entry_refs": [
+            "/approximate/1"
+          ],
+          "match_reason": "Section and row jointly identify the supplied investment candidate.",
+          "row_kind": "detail",
+          "needs_review": false,
+          "review_reasons": [],
+          "suspected_overlap_ids": []
+        }
+      ],
+      "needs_review": false,
+      "review_reasons": [],
+      "diagnostics": []
+    },
+    {
+      "mapping_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "software": {
+        "detected_software": "Agro-Office",
+        "candidates": [
+          "Agro-Office"
+        ],
+        "evidence_source_ids": [
+          "doc-1:text-1"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "column_classifications": [
+        {
+          "column_id": "col-current",
+          "raw_header": "Berichtsjahr 2018",
+          "role": "current",
+          "year": 2018,
+          "evidence_source_ids": [
+            "cell-header-current"
+          ],
+          "method": "deterministic",
+          "needs_review": false,
+          "review_reasons": []
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "obs-1000-current",
+          "account_nr": "1000",
+          "raw_label": "1000 Kasse",
+          "section_heading": "Umlaufverm\u00f6gen",
+          "column_header": "Berichtsjahr 2018",
+          "column_role": "current",
+          "year": 2018,
+          "raw_amount": "0.10",
+          "normalized_amount": "0.10",
+          "source_refs": [
+            {
+              "source_id": "cell-amount-1",
+              "document_id": "doc-1",
+              "page_id": "doc-1:page:00001",
+              "table_id": "table-1",
+              "row_id": "row-4",
+              "column_id": "col-current",
+              "cell_id": "cell-amount-1",
+              "item_ref": "#/tables/0"
+            }
+          ],
+          "mapping_method": "account",
+          "mapping_entry_refs": [],
+          "proposed_entry_ref": null,
+          "candidate_entry_refs": [],
+          "match_reason": "Leading account number is retained for deterministic lookup.",
+          "row_kind": "detail",
+          "needs_review": false,
+          "review_reasons": [],
+          "suspected_overlap_ids": []
+        }
+      ],
+      "needs_review": false,
+      "review_reasons": [],
+      "diagnostics": []
+    },
+    {
+      "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "software": {
+        "detected_software": null,
+        "candidates": [],
+        "evidence_source_ids": [],
+        "needs_review": true,
+        "review_reasons": [
+          "Software evidence is inconclusive."
+        ]
+      },
+      "column_classifications": [
+        {
+          "column_id": "col-unknown",
+          "raw_header": "Wert",
+          "role": "unknown",
+          "year": null,
+          "evidence_source_ids": [
+            "cell-header-unknown"
+          ],
+          "method": "unknown",
+          "needs_review": true,
+          "review_reasons": [
+            "The column header does not identify a reporting period."
+          ]
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "obs-unknown-1",
+          "account_nr": null,
+          "raw_label": "Mobile Sachanlagen",
+          "section_heading": "Investitionen",
+          "column_header": "Wert",
+          "column_role": "unknown",
+          "year": null,
+          "raw_amount": "1'200.50",
+          "normalized_amount": null,
+          "source_refs": [
+            {
+              "source_id": "cell-unknown-amount",
+              "document_id": "doc-2",
+              "page_id": "doc-2:page:00003",
+              "table_id": "table-2",
+              "row_id": "row-7",
+              "column_id": "col-unknown",
+              "cell_id": "cell-unknown-amount",
+              "item_ref": null
+            }
+          ],
+          "mapping_method": "approximate",
+          "mapping_entry_refs": [],
+          "proposed_entry_ref": null,
+          "candidate_entry_refs": [
+            "/approximate/1",
+            "/approximate/2"
+          ],
+          "match_reason": null,
+          "row_kind": "detail",
+          "needs_review": true,
+          "review_reasons": [
+            "The period role is unresolved, so no approximate candidate can contribute.",
+            "The asset category has more than one plausible mapping."
+          ],
+          "suspected_overlap_ids": []
+        }
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "Column role and approximate mapping remain ambiguous."
+      ],
+      "diagnostics": []
+    },
+    {
+      "mapping_version": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "software": {
+        "detected_software": "Agro-Office",
+        "candidates": ["Agro-Office"],
+        "evidence_source_ids": ["doc-software-evidence"],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "column_classifications": [
+        {
+          "column_id": "col-current",
+          "raw_header": "Berichtsjahr 2018",
+          "role": "current",
+          "year": 2018,
+          "evidence_source_ids": [
+            "header-current"
+          ],
+          "method": "deterministic",
+          "needs_review": false,
+          "review_reasons": []
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "obs-unmapped-number",
+          "account_nr": "999999",
+          "raw_label": "999999 Miscellaneous",
+          "section_heading": null,
+          "column_header": "Berichtsjahr 2018",
+          "column_role": "current",
+          "year": 2018,
+          "raw_amount": "5.00",
+          "normalized_amount": "5.00",
+          "source_refs": [
+            {
+              "source_id": "amount-unmapped",
+              "document_id": "doc-4",
+              "page_id": "doc-4:page:00001",
+              "table_id": "table-4",
+              "row_id": "row-6",
+              "column_id": "col-current",
+              "cell_id": "cell-unmapped",
+              "item_ref": "#/tables/0"
+            }
+          ],
+          "mapping_method": "unmatched",
+          "mapping_entry_refs": [],
+          "proposed_entry_ref": null,
+          "candidate_entry_refs": [],
+          "match_reason": null,
+          "row_kind": "detail",
+          "needs_review": true,
+          "review_reasons": [
+            "The numbered account is absent from the exact mapping; approximate fallback is not permitted."
+          ],
+          "suspected_overlap_ids": []
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "unmapped_numbered_account",
+          "message": "A numbered account has no exact mapping entry.",
+          "severity": "warning",
+          "source_ids": [
+            "amount-unmapped"
+          ],
+          "details": {
+            "account_nr": "999999"
+          }
+        }
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "A financial observation remains unmatched."
+      ]
+    }
+  ],
+  "x-example-cases": [
+    "clean",
+    "partial",
+    "ambiguous"
+  ]
+}

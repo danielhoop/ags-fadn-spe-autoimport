@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saimo.example/spe-autoimport/compact-table/v1",
+  "title": "Compact evidence backed table",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["table_id", "document_id", "page_ids", "section_context", "source_refs", "columns", "rows", "needs_review", "review_reasons"],
+  "properties": {
+    "table_id": {"type": "string", "minLength": 1},
+    "document_id": {"type": "string", "minLength": 1},
+    "page_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "section_context": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "source_refs": {"type": "array", "items": {"$ref": "#/$defs/sourceReference"}},
+    "columns": {"type": "array", "items": {"$ref": "#/$defs/column"}},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/row"}},
+    "needs_review": {"type": "boolean"},
+    "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "$defs": {
+    "sourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "document_id", "page_id", "table_id", "row_id", "column_id", "cell_id", "item_ref"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "document_id": {"type": ["string", "null"]},
+        "page_id": {"type": ["string", "null"]},
+        "table_id": {"type": ["string", "null"]},
+        "row_id": {"type": ["string", "null"]},
+        "column_id": {"type": ["string", "null"]},
+        "cell_id": {"type": ["string", "null"]},
+        "item_ref": {"type": ["string", "null"]}
+      }
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["column_id", "raw_header", "role", "year", "evidence_source_ids", "method", "needs_review", "review_reasons"],
+      "properties": {
+        "column_id": {"type": "string", "minLength": 1},
+        "raw_header": {"type": "string"},
+        "role": {"enum": ["current", "previous", "other", "unknown"]},
+        "year": {"type": ["integer", "null"], "minimum": 1900, "maximum": 2200},
+        "evidence_source_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "method": {"enum": ["deterministic", "llm", "unknown"]},
+        "needs_review": {"type": "boolean"},
+        "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["column_id", "raw_header", "classification", "is_label"],
+      "properties": {
+        "column_id": {"type": "string", "minLength": 1},
+        "raw_header": {"type": "string"},
+        "classification": {"anyOf": [{"$ref": "#/$defs/classification"}, {"type": "null"}]},
+        "is_label": {"type": "boolean"}
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell_id", "row_id", "column_id", "raw_text", "normalized_amount", "row_span", "column_span", "is_header", "source_refs"],
+      "properties": {
+        "cell_id": {"type": "string", "minLength": 1},
+        "row_id": {"type": "string", "minLength": 1},
+        "column_id": {"type": "string", "minLength": 1},
+        "raw_text": {"type": "string"},
+        "normalized_amount": {"anyOf": [{"type": "string", "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"}, {"type": "null"}]},
+        "row_span": {"type": "integer", "minimum": 1},
+        "column_span": {"type": "integer", "minimum": 1},
+        "is_header": {"type": "boolean"},
+        "source_refs": {"type": "array", "items": {"$ref": "#/$defs/sourceReference"}}
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["row_id", "section_heading", "cells"],
+      "properties": {
+        "row_id": {"type": "string", "minLength": 1},
+        "section_heading": {"type": ["string", "null"]},
+        "cells": {"type": "array", "items": {"$ref": "#/$defs/cell"}}
+      }
+    }
+  },
+  "examples": [
+    {
+      "table_id": "table-1", "document_id": "doc-1", "page_ids": ["doc-1:page:00002"], "section_context": ["Bilanz", "Umlaufvermögen"],
+      "source_refs": [{"source_id": "table-source-1", "document_id": "doc-1", "page_id": "doc-1:page:00002", "table_id": "table-1", "row_id": null, "column_id": null, "cell_id": null, "item_ref": "#/tables/0"}],
+      "columns": [
+        {"column_id": "col-label", "raw_header": "Konto", "classification": null, "is_label": true},
+        {"column_id": "col-previous", "raw_header": "Vorjahr 2017", "classification": {"column_id": "col-previous", "raw_header": "Vorjahr 2017", "role": "previous", "year": 2017, "evidence_source_ids": ["header-prev"], "method": "deterministic", "needs_review": false, "review_reasons": []}, "is_label": false},
+        {"column_id": "col-current", "raw_header": "Berichtsjahr 2018", "classification": {"column_id": "col-current", "raw_header": "Berichtsjahr 2018", "role": "current", "year": 2018, "evidence_source_ids": ["header-current"], "method": "deterministic", "needs_review": false, "review_reasons": []}, "is_label": false}
+      ],
+      "rows": [{"row_id": "row-4", "section_heading": "Umlaufvermögen", "cells": [
+        {"cell_id": "cell-name", "row_id": "row-4", "column_id": "col-label", "raw_text": "1000 Kasse", "normalized_amount": null, "row_span": 1, "column_span": 1, "is_header": false, "source_refs": [{"source_id": "cell-name", "document_id": "doc-1", "page_id": "doc-1:page:00002", "table_id": "table-1", "row_id": "row-4", "column_id": "col-label", "cell_id": "cell-name", "item_ref": "#/tables/0"}]},
+        {"cell_id": "cell-prev", "row_id": "row-4", "column_id": "col-previous", "raw_text": "2'006.85", "normalized_amount": "2006.85", "row_span": 1, "column_span": 1, "is_header": false, "source_refs": [{"source_id": "cell-prev", "document_id": "doc-1", "page_id": "doc-1:page:00002", "table_id": "table-1", "row_id": "row-4", "column_id": "col-previous", "cell_id": "cell-prev", "item_ref": "#/tables/0"}]},
+        {"cell_id": "cell-current", "row_id": "row-4", "column_id": "col-current", "raw_text": "2'735.25", "normalized_amount": "2735.25", "row_span": 1, "column_span": 1, "is_header": false, "source_refs": [{"source_id": "cell-current", "document_id": "doc-1", "page_id": "doc-1:page:00002", "table_id": "table-1", "row_id": "row-4", "column_id": "col-current", "cell_id": "cell-current", "item_ref": "#/tables/0"}]}
+      ]}],
+      "needs_review": false, "review_reasons": []
+    }
+  ]
+}

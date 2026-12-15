@@ -25,6 +25,7 @@ from spe_autoimport.conversion import (
     DEFAULT_TIMEOUT_SECONDS,
     MAX_TIMEOUT_SECONDS,
 )
+from spe_autoimport.contracts import load_schema, schema_names
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
         description="Convert a server-local PDF to a structured Docling JSON artifact.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+    schema_parser = subparsers.add_parser(
+        "schema",
+        help="print a shared extraction or result JSON Schema",
+    )
+    schema_parser.add_argument(
+        "schema_name",
+        choices=schema_names(),
+        help="contract to print",
+    )
     convert_parser = subparsers.add_parser("convert", help="convert one local PDF")
     convert_parser.add_argument("input_pdf", type=Path, help="path to a local PDF")
     convert_parser.add_argument(
@@ -127,6 +137,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "schema":
+        print(json.dumps(load_schema(args.schema_name), ensure_ascii=False, indent=2))
+        return 0
     if args.command == "convert":
         try:
             adapter = ConversionAdapter(
