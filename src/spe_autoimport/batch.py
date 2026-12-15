@@ -7,10 +7,12 @@ import json
 import math
 import os
 import re
+import statistics
 import tempfile
 import threading
 import time
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,7 @@ from spe_autoimport.conversion import (
 DEFAULT_MAX_DOCUMENTS = 20
 DEFAULT_MAX_TOTAL_BYTES = 100 * 1024 * 1024
 MAX_NORMALIZED_TABLE_CELLS = 100_000
+MAX_ALIGNMENT_DIAGNOSTIC_CELL_IDS = 100
 HARD_MAX_DOCUMENTS = 100
 HARD_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 HARD_MAX_NORMALIZED_TABLE_CELLS = 100_000
@@ -477,6 +480,22 @@ class ImportBatchConverter:
                     source,
                 )
             )
+        for table in table_evidence:
+            alignment = table["normalized"].get("alignment", {})
+            if isinstance(alignment, dict) and alignment.get("needs_review"):
+                diagnostics.append(
+                    _diagnostic(
+                        "table_alignment_uncertain",
+                        "At least one normalized table cell has inferred or unresolved alignment; inspect the retained cell geometry and indexes",
+                        source,
+                        details={
+                            "document_id": source.document_id,
+                            "table_id": table["table_id"],
+                            "page_ids": table["page_ids"],
+                            "alignment": alignment,
+                        },
+                    )
+                )
 
         metadata_evidence = self._document_metadata_evidence(
             source,
@@ -585,6 +604,9 @@ class ImportBatchConverter:
                     "normalized": _normalize_table(
                         table,
                         self.config.max_normalized_table_cells,
+                        document_id=document_id,
+                        table_id=table_id,
+                        page_ids=list(dict.fromkeys(page_ids)),
                     ),
                 }
             )
@@ -788,6 +810,10 @@ def _to_page_number(value: object) -> int | None:
 def _normalize_table(
     table: dict[str, Any],
     max_cells: int,
+    *,
+    document_id: str,
+    table_id: str,
+    page_ids: list[str],
 ) -> dict[str, Any]:
     data = table.get("data", {})
     if not isinstance(data, dict):
@@ -795,56 +821,373 @@ def _normalize_table(
     cells = data.get("table_cells", [])
     if not isinstance(cells, list):
         cells = []
-    try:
-        row_count = max(0, int(data.get("num_rows", 0)))
-        column_count = max(0, int(data.get("num_cols", 0)))
-    except (TypeError, ValueError):
-        row_count, column_count = 0, 0
-    for cell in cells:
-        if not isinstance(cell, dict):
-            continue
-        row = _to_nonnegative_int(
-            cell.get("start_row_offset_idx", cell.get("row_idx", 0))
-        )
-        column = _to_nonnegative_int(
-            cell.get("start_col_offset_idx", cell.get("col_idx", 0))
-        )
-        row_end = _to_nonnegative_int(
-            cell.get("end_row_offset_idx", row + 1)
-        )
-        column_end = _to_nonnegative_int(
-            cell.get("end_col_offset_idx", column + 1)
-        )
-        row_count = max(row_count, row_end, row + 1)
-        column_count = max(column_count, column_end, column + 1)
-    if row_count > max_cells or column_count > max_cells or row_count * column_count > max_cells:
+    row_count = _optional_nonnegative_int(data.get("num_rows")) or 0
+    column_count = _optional_nonnegative_int(data.get("num_cols")) or 0
+    if len(cells) > max_cells:
         return {
+            "document_id": document_id,
+            "table_id": table_id,
+            "page_ids": page_ids,
             "row_count": row_count,
             "column_count": column_count,
             "rows": [],
+            "cells": [],
             "truncated": True,
+            "alignment": {
+                "status": "truncated",
+                "needs_review": True,
+                "diagnostics": [
+                    {
+                        "code": "table_cell_limit_exceeded",
+                        "message": "The source table contains more cells than the configured normalization limit",
+                    }
+                ],
+            },
+            "reason": (
+                "source table exceeds the configured cell bound; "
+                "the complete original table remains in original"
+            ),
+        }
+
+    cell_records: list[dict[str, Any]] = []
+    for index, cell in enumerate(cells, start=1):
+        if not isinstance(cell, dict):
+            continue
+        row = _first_nonnegative_int(
+            cell.get("start_row_offset_idx"),
+            cell.get("row_idx"),
+        )
+        column = _first_nonnegative_int(
+            cell.get("start_col_offset_idx"),
+            cell.get("col_idx"),
+        )
+        row_end = _optional_nonnegative_int(cell.get("end_row_offset_idx"))
+        column_end = _optional_nonnegative_int(cell.get("end_col_offset_idx"))
+        row_span = _cell_span(cell.get("row_span"), row, row_end)
+        column_span = _cell_span(cell.get("col_span"), column, column_end)
+        bbox = cell.get("bbox") if isinstance(cell.get("bbox"), dict) else None
+        row_position, row_extent, column_position, column_extent = _cell_geometry(bbox)
+        cell_id = f"{table_id}:cell:{index:05d}"
+        cell_records.append(
+            {
+                "source": cell,
+                "cell_id": cell_id,
+                "source_cell_ref": cell.get("self_ref"),
+                "row_index": row,
+                "column_index": column,
+                "row_span": row_span,
+                "column_span": column_span,
+                "raw_text": cell.get("text") if isinstance(cell.get("text"), str) else "",
+                "bbox": bbox,
+                "row_position": row_position,
+                "row_extent": row_extent,
+                "column_position": column_position,
+                "column_extent": column_extent,
+                "inferred_axes": [],
+            }
+        )
+
+    inferred_rows, row_conflicts = _geometry_axis_indices(cell_records, "row")
+    inferred_columns, column_conflicts = _geometry_axis_indices(cell_records, "column")
+    alignment_diagnostics: list[dict[str, Any]] = []
+    inferred_cell_ids: list[str] = []
+    unresolved_cell_ids: list[str] = []
+    conflicting_cell_ids: set[str] = set()
+
+    for index, record in enumerate(cell_records):
+        if record["row_index"] is None and index in inferred_rows:
+            record["row_index"] = inferred_rows[index]
+            record["inferred_axes"].append("row")
+        if record["column_index"] is None and index in inferred_columns:
+            record["column_index"] = inferred_columns[index]
+            record["inferred_axes"].append("column")
+        if index in row_conflicts or index in column_conflicts:
+            conflicting_cell_ids.add(record["cell_id"])
+        if record["inferred_axes"]:
+            inferred_cell_ids.append(record["cell_id"])
+        if record["row_index"] is None or record["column_index"] is None:
+            unresolved_cell_ids.append(record["cell_id"])
+
+    if inferred_cell_ids:
+        alignment_diagnostics.append(
+            _alignment_diagnostic(
+                "geometry_assisted_alignment",
+                "Missing row or column indexes were estimated from cell geometry; verify these placements before relying on the grid",
+                inferred_cell_ids,
+            )
+        )
+    if conflicting_cell_ids:
+        alignment_diagnostics.append(
+            _alignment_diagnostic(
+                "conflicting_geometry_alignment",
+                "Cell geometry clusters conflict with indexed positions; conflicting placements were left unresolved where no unique index could be inferred",
+                conflicting_cell_ids,
+            )
+        )
+    if unresolved_cell_ids:
+        alignment_diagnostics.append(
+            _alignment_diagnostic(
+                "incomplete_cell_alignment",
+                "Some cells have neither a usable index nor enough geometry to determine their row or column",
+                unresolved_cell_ids,
+            )
+        )
+
+    for record in cell_records:
+        row = record["row_index"]
+        column = record["column_index"]
+        if row is not None:
+            row_count = max(row_count, row + record["row_span"])
+        if column is not None:
+            column_count = max(column_count, column + record["column_span"])
+
+    if row_count > max_cells or column_count > max_cells or row_count * column_count > max_cells:
+        return {
+            "document_id": document_id,
+            "table_id": table_id,
+            "page_ids": page_ids,
+            "row_count": row_count,
+            "column_count": column_count,
+            "rows": [],
+            "cells": [],
+            "truncated": True,
+            "alignment": {
+                "status": "truncated",
+                "needs_review": True,
+                "diagnostics": [
+                    {
+                        "code": "normalized_grid_limit_exceeded",
+                        "message": "The normalized grid exceeds the configured dimension or cell limit",
+                    }
+                ],
+            },
             "reason": (
                 "normalized table exceeds the configured cell bound; "
                 "the complete original table remains in original"
             ),
         }
+
     rows = [[""] * column_count for _ in range(row_count)]
-    for cell in cells:
-        if not isinstance(cell, dict):
-            continue
-        row = _to_nonnegative_int(
-            cell.get("start_row_offset_idx", cell.get("row_idx", 0))
+    normalized_cells: list[dict[str, Any]] = []
+    occupied: dict[tuple[int, int], str] = {}
+    overlapping_cell_ids: set[str] = set()
+    for record in cell_records:
+        row = record["row_index"]
+        column = record["column_index"]
+        placed = row is not None and column is not None
+        if placed:
+            position = (row, column)
+            previous_cell_id = occupied.get(position)
+            if previous_cell_id is not None:
+                overlapping_cell_ids.update((previous_cell_id, record["cell_id"]))
+            else:
+                occupied[position] = record["cell_id"]
+            if row < row_count and column < column_count:
+                rows[row][column] = _normalize_text(record["raw_text"])
+
+        source = record["source"]
+        if record["inferred_axes"]:
+            placement_source = "geometry_assisted"
+        elif placed:
+            placement_source = "cell_indexes"
+        else:
+            placement_source = "unresolved"
+        normalized_cells.append(
+            {
+                "document_id": document_id,
+                "table_id": table_id,
+                "page_ids": page_ids,
+                "cell_id": record["cell_id"],
+                "source_cell_ref": record["source_cell_ref"],
+                "row_index": row,
+                "column_index": column,
+                "row_span": record["row_span"],
+                "column_span": record["column_span"],
+                "raw_text": record["raw_text"],
+                "column_header": source.get("column_header"),
+                "row_header": source.get("row_header"),
+                "row_section": source.get("row_section"),
+                "fillable": source.get("fillable"),
+                "bbox": record["bbox"],
+                "placement_source": placement_source,
+                "inferred_axes": record["inferred_axes"],
+            }
         )
-        column = _to_nonnegative_int(
-            cell.get("start_col_offset_idx", cell.get("col_idx", 0))
+
+    if overlapping_cell_ids:
+        alignment_diagnostics.append(
+            _alignment_diagnostic(
+                "overlapping_cell_alignment",
+                "Multiple cells start at the same normalized grid position; inspect their original geometry and spans",
+                overlapping_cell_ids,
+            )
         )
-        if row < row_count and column < column_count:
-            rows[row][column] = _normalize_text(cell.get("text", ""))
+    alignment_needs_review = bool(
+        inferred_cell_ids or unresolved_cell_ids or conflicting_cell_ids or overlapping_cell_ids
+    )
+    if unresolved_cell_ids or conflicting_cell_ids:
+        alignment_status = "incomplete"
+    elif inferred_cell_ids:
+        alignment_status = "geometry_assisted"
+    elif overlapping_cell_ids:
+        alignment_status = "uncertain"
+    else:
+        alignment_status = "indexed"
     return {
+        "document_id": document_id,
+        "table_id": table_id,
+        "page_ids": page_ids,
         "row_count": row_count,
         "column_count": column_count,
         "rows": rows,
+        "cells": normalized_cells,
+        "truncated": False,
+        "alignment": {
+            "status": alignment_status,
+            "needs_review": alignment_needs_review,
+            "diagnostics": alignment_diagnostics,
+        },
     }
+
+
+def _first_nonnegative_int(*values: object) -> int | None:
+    for value in values:
+        result = _optional_nonnegative_int(value)
+        if result is not None:
+            return result
+    return None
+
+
+def _optional_nonnegative_int(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def _cell_span(value: object, start: int | None, end: int | None) -> int:
+    span = _optional_nonnegative_int(value)
+    if span is not None and span > 0:
+        return span
+    if start is not None and end is not None and end > start:
+        return end - start
+    return 1
+
+
+def _cell_geometry(
+    bbox: dict[str, Any] | None,
+) -> tuple[float | None, float | None, float | None, float | None]:
+    if bbox is None:
+        return None, None, None, None
+    try:
+        left, top, right, bottom = (
+            float(bbox[key]) for key in ("l", "t", "r", "b")
+        )
+    except (KeyError, TypeError, ValueError):
+        return None, None, None, None
+    if not all(math.isfinite(value) for value in (left, top, right, bottom)):
+        return None, None, None, None
+    if right <= left or bottom <= top:
+        return None, None, None, None
+    origin = str(bbox.get("coord_origin", "TOPLEFT")).upper()
+    if origin == "TOPLEFT":
+        row_position = top
+    elif origin == "BOTTOMLEFT":
+        row_position = -bottom
+    else:
+        row_position = None
+    column_position = left
+    return row_position, bottom - top, column_position, right - left
+
+
+def _alignment_diagnostic(
+    code: str,
+    message: str,
+    cell_ids: list[str] | set[str],
+) -> dict[str, Any]:
+    ordered_ids = sorted(cell_ids) if isinstance(cell_ids, set) else cell_ids
+    return {
+        "code": code,
+        "message": message,
+        "affected_cell_count": len(ordered_ids),
+        "cell_ids": ordered_ids[:MAX_ALIGNMENT_DIAGNOSTIC_CELL_IDS],
+    }
+
+
+def _geometry_axis_indices(
+    cells: list[dict[str, Any]],
+    axis: str,
+) -> tuple[dict[int, int], set[int]]:
+    """Infer missing axis indexes from aligned geometry, retaining conflicts."""
+    position_key = f"{axis}_position"
+    extent_key = f"{axis}_extent"
+    index_key = f"{axis}_index"
+    points = [
+        (cell[position_key], index, cell[extent_key])
+        for index, cell in enumerate(cells)
+        if cell[position_key] is not None and cell[extent_key] is not None
+    ]
+    if not points:
+        return {}, set()
+    tolerance = max(1.0, statistics.median(point[2] for point in points) * 0.35)
+    points.sort(key=lambda point: (point[0], point[1]))
+    clusters: list[list[tuple[float, int, float]]] = []
+    for point in points:
+        if not clusters or point[0] - clusters[-1][0][0] > tolerance:
+            clusters.append([point])
+        else:
+            clusters[-1].append(point)
+
+    cluster_for_cell: dict[int, int] = {}
+    cluster_indexes: list[set[int]] = []
+    for cluster_index, cluster in enumerate(clusters):
+        explicit_indexes = {
+            value
+            for _, cell_index, _ in cluster
+            if (value := cells[cell_index][index_key]) is not None
+        }
+        cluster_indexes.append(explicit_indexes)
+        for _, cell_index, _ in cluster:
+            cluster_for_cell[cell_index] = cluster_index
+
+    conflicts = {
+        cell_index
+        for cluster_index, cluster in enumerate(clusters)
+        if len(cluster_indexes[cluster_index]) > 1
+        for _, cell_index, _ in cluster
+    }
+    resolved_by_cluster: dict[int, int] = {}
+    for cluster_index, explicit_indexes in enumerate(cluster_indexes):
+        if len(explicit_indexes) == 1:
+            resolved_by_cluster[cluster_index] = next(iter(explicit_indexes))
+    anchors = list(resolved_by_cluster.items())
+    anchor_positions = [anchor for anchor, _ in anchors]
+    inferred: dict[int, int] = {}
+    for cell_index, cluster_index in cluster_for_cell.items():
+        if cells[cell_index][index_key] is not None or cell_index in conflicts:
+            continue
+        if cluster_index in resolved_by_cluster:
+            candidate = resolved_by_cluster[cluster_index]
+        elif anchors:
+            insertion_point = bisect_left(anchor_positions, cluster_index)
+            nearby_anchors = anchors[max(0, insertion_point - 1):insertion_point + 1]
+            nearest_distance = min(abs(cluster_index - anchor) for anchor, _ in nearby_anchors)
+            candidates = {
+                index + cluster_index - anchor
+                for anchor, index in nearby_anchors
+                if abs(cluster_index - anchor) == nearest_distance
+            }
+            if len(candidates) != 1 or min(candidates) < 0:
+                conflicts.add(cell_index)
+                continue
+            candidate = next(iter(candidates))
+        else:
+            candidate = cluster_index
+        inferred[cell_index] = candidate
+    return inferred, conflicts
 
 
 def _raw_table_has_text(table: object) -> bool:
@@ -860,13 +1203,6 @@ def _raw_table_has_text(table: object) -> bool:
         and bool(cell["text"].strip())
         for cell in cells
     )
-
-
-def _to_nonnegative_int(value: object) -> int:
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError):
-        return 0
 
 
 def _normalize_text(value: object) -> str:
