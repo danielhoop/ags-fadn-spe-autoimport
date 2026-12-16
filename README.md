@@ -160,6 +160,102 @@ references and the configured OCR language. Docling does not provide a
 per-character confidence score in this artifact, so OCR output still needs
 human review where the source is unclear.
 
+## Local Codex structured response adapter
+
+The provider-neutral port in `spe_autoimport.llm` accepts a versioned prompt,
+compact JSON input, and a JSON Schema. `LocalCodexProvider` implements that
+port with one new Codex process for every request. Each process runs from a
+private temporary directory, receives the request on stdin, and uses
+`--ephemeral`; it never resumes another request. Request diagnostics expose
+the input/output hashes and byte counts, model, prompt version, elapsed time,
+and process status. Successful request diagnostics do not include document
+text or raw process output.
+When Codex exits unsuccessfully, `CodexProcessError` includes the exit status
+and captured byte counts; stderr and stdout content are omitted by default.
+Set `CodexAdapterConfig(include_stderr_excerpt=True)` only for a controlled
+debug session if an excerpt is needed. The excerpt is capped at 8 KiB and may
+contain document content echoed by the CLI, so treat it as sensitive. Schema
+validation failures report the failing response path without echoing returned
+values.
+The default concurrency limit is two requests and can be lowered or raised in
+`CodexAdapterConfig`.
+
+On Windows, install the Codex CLI if needed and authenticate interactively:
+
+```powershell
+npm install -g @openai/codex
+codex login
+codex login status
+```
+
+No API key or access token belongs in the project or its logs. The adapter
+uses `codex` from `PATH` by default. To select a different installed executable
+(including a path containing spaces), set
+`SPE_AUTOIMPORT_CODEX_EXECUTABLE` to the executable path; it is passed as one
+argument and is not split into command options. Request text travels through
+stdin only.
+
+The Codex CLI help exposed `--output-schema`, `--output-last-message`,
+`--ephemeral`, `--ignore-user-config`, `--skip-git-repo-check`, `--disable`,
+`--sandbox`, `--model`, and `-c`. The adapter supplies both settings explicitly
+on each request and does not rely on the user's configured model. Compatibility
+was checked against CLI 0.177.4 during initial implementation and CLI 0.178.0
+during the live smoke. Each adapter request runs the equivalent of:
+
+```text
+codex exec --ephemeral --ignore-user-config --skip-git-repo-check \
+  --disable shell_tool \
+  --model gpt-6-luna -c model_reasoning_effort=high \
+  --sandbox read-only \
+  --output-schema <private-schema-file> --json \
+  --output-last-message <private-response-file> -
+```
+
+The final `-` reads the prompt from stdin. Codex's output schema is checked
+again by the adapter before the response crosses the provider-neutral port.
+The adapter disables the shell tool, ignores user configuration (including
+user MCP setup), and runs in a read-only sandbox. It does not enable network or
+search tools and does not use the CLI's dangerous approval and sandbox bypass.
+These controls keep the extraction model from receiving document execution or
+write tools. The prompt places compact document evidence in a distinct JSON
+data block and tells the model to treat it as untrusted.
+
+Run a real synthetic structured-output smoke check using the requested model
+and reasoning setting from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m spe_autoimport.codex_adapter
+```
+
+It checks a small `Berichtsjahr 2018` header request and prints only the
+classification and sanitized diagnostics. It does not submit source PDFs.
+If this invocation cannot authenticate, find the CLI, access the requested
+model, or return schema-valid output, keep that as a concrete verification
+blocker; do not substitute another model or provider.
+
+On 2026-12-16, the documented smoke completed successfully with CLI 0.178.0,
+`gpt-6-luna`, and high reasoning. The synthetic `Berichtsjahr 2018` header was
+returned as current for 2018, and the adapter accepted the schema-valid
+structured response. This verifies model availability and authentication for
+that invocation. The smoke uses synthetic header evidence only and does not
+submit source PDFs.
+
+The compact header fallback request and inspectable prompt are defined in
+`spe_autoimport.llm` and `src/spe_autoimport/prompts/header-classification-v1.md`.
+It receives unresolved column IDs, headers, section/year/continuation context,
+and compact evidence entries with source IDs and text. The model may answer
+`unknown`; the adapter requires review for abstentions and validates every
+returned column and evidence ID against the request.
+
+Run the controlled adapter and header-contract tests from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_llm_adapter.py -v
+```
+
+These tests use a controlled subprocess; the real smoke above separately checks
+the installed CLI, authentication, requested model, and structured output.
+
 ## Timeouts, cancellation, and errors
 
 Each conversion runs in its own spawned Python worker process with a private
