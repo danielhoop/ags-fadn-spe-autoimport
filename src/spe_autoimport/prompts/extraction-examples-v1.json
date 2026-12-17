@@ -1,0 +1,2014 @@
+{
+  "prompt_version": "financial-observation-extraction/v1",
+  "description": "Synthetic few-shot examples. Synthetic IDs never refer to customer documents. Python, not the model, resolves mapping relationships and aggregates contributions.",
+  "examples": [
+    {
+      "case_id": "exact-current-previous",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Bilanz",
+        "row": "1000 Kasse",
+        "columns": [
+          {
+            "column_id": "col-current",
+            "role": "current",
+            "year": 2018,
+            "raw": "2'735.25"
+          },
+          {
+            "column_id": "col-previous",
+            "role": "previous",
+            "year": 2017,
+            "raw": "2'006.85"
+          }
+        ],
+        "source_ids": [
+          "synthetic:obs-kasse-current:label",
+          "synthetic:obs-kasse-current:amount",
+          "synthetic:obs-kasse-previous:label",
+          "synthetic:obs-kasse-previous:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-kasse-current",
+            "account_nr": "1000",
+            "raw_label": "1000 Kasse",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "2'735.25",
+            "normalized_amount": "2735.25",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-kasse-current:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-kasse",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-kasse-current:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-kasse-current:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-kasse",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-kasse-current:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "account",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [],
+            "match_reason": "Leading account 1000 and Berichtsjahr.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          },
+          {
+            "observation_id": "obs-kasse-previous",
+            "account_nr": "1000",
+            "raw_label": "1000 Kasse",
+            "section_heading": null,
+            "column_header": "Vorjahr",
+            "column_role": "previous",
+            "year": 2017,
+            "raw_amount": "2'006.85",
+            "normalized_amount": "2006.85",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-kasse-previous:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-kasse",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-kasse-previous:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-kasse-previous:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-kasse",
+                "column_id": "col-previous",
+                "cell_id": "synthetic:obs-kasse-previous:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "account",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [],
+            "match_reason": "Leading account 1000 and Vorjahr.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "features": {
+          "current": "P410_1100_21000",
+          "previous": "P410_1020_21000"
+        },
+        "approximate_candidates": []
+      }
+    },
+    {
+      "case_id": "invest-mobile",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "12'500.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/1"
+        ],
+        "source_ids": [
+          "synthetic:obs-invest-mobile:label",
+          "synthetic:obs-invest-mobile:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-invest-mobile",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "12'500.00",
+            "normalized_amount": "12500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-invest-mobile:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-invest-mobile",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-invest-mobile:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-invest-mobile:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-invest-mobile",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-invest-mobile:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/1",
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "One eligible candidate is supported by the investment heading and mobile asset label.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_33000",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "disinvest-mobile",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Desinvestitionen",
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "2'000.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/5"
+        ],
+        "source_ids": [
+          "synthetic:obs-disinvest-mobile:label",
+          "synthetic:obs-disinvest-mobile:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-disinvest-mobile",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "2'000.00",
+            "normalized_amount": "2000.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-disinvest-mobile:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-disinvest-mobile",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-disinvest-mobile:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-disinvest-mobile:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-disinvest-mobile",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-disinvest-mobile:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/5",
+            "candidate_entry_refs": [
+              "/approximate/5"
+            ],
+            "match_reason": "The disposal heading identifies a mobile asset disposal; the source sign is preserved.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1081_33000",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "mobile-immobile-ambiguous",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "3'000.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/1",
+          "/approximate/2"
+        ],
+        "source_ids": [
+          "synthetic:obs-mobile-ambiguous:label",
+          "synthetic:obs-mobile-ambiguous:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-mobile-ambiguous",
+            "account_nr": null,
+            "raw_label": "Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "3'000.00",
+            "normalized_amount": "3000.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-mobile-ambiguous:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-ambiguous",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-mobile-ambiguous:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-mobile-ambiguous:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-ambiguous",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-mobile-ambiguous:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [
+              "/approximate/1",
+              "/approximate/2"
+            ],
+            "match_reason": "The label does not distinguish mobile from immobile assets.",
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "Mobile versus immobile asset context is missing."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "Mobile versus immobile asset context is missing."
+        ]
+      },
+      "python_expected": {
+        "feature": null,
+        "candidate_entry_refs": [
+          "/approximate/1",
+          "/approximate/2"
+        ],
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "unknown-number-no-approximate",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "row": "999999 Investitionen: Mobile Sachanlagen",
+        "accounts": [],
+        "approximate_entry_refs": [
+          "/approximate/1"
+        ],
+        "source_ids": [
+          "synthetic:obs-unknown-account:label",
+          "synthetic:obs-unknown-account:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-unknown-account",
+            "account_nr": "999999",
+            "raw_label": "999999 Investitionen: Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "500.00",
+            "normalized_amount": "500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-unknown-account:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-unknown",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-unknown-account:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-unknown-account:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-unknown",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-unknown-account:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "unmatched",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [],
+            "match_reason": null,
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "Leading account number is absent from supplied accounts."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "Unknown numbered accounts do not use approximate candidates."
+        ]
+      },
+      "python_expected": {
+        "mapping_method": "unmatched",
+        "proposed_entry_ref": null,
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "previous-cell-current-only-candidate",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "previous",
+          "year": 2017,
+          "raw": "1'000.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/1"
+        ],
+        "source_ids": [
+          "synthetic:obs-period-mismatch:label",
+          "synthetic:obs-period-mismatch:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-period-mismatch",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Vorjahr",
+            "column_role": "previous",
+            "year": 2017,
+            "raw_amount": "1'000.00",
+            "normalized_amount": "1000.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-period-mismatch:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-period",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-period-mismatch:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-period-mismatch:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-period",
+                "column_id": "col-previous",
+                "cell_id": "synthetic:obs-period-mismatch:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "Previous-year amount is not eligible for the current-only candidate.",
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "Current-only candidate cannot use a previous-year cell."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "Period mismatch prevents a current contribution."
+        ]
+      },
+      "python_expected": {
+        "feature": null,
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "ambiguous-amount",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "1,2,3"
+        },
+        "source_ids": [
+          "synthetic:obs-ambiguous-amount:label",
+          "synthetic:obs-ambiguous-amount:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-ambiguous-amount",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "1,2,3",
+            "normalized_amount": null,
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-ambiguous-amount:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-amount",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-ambiguous-amount:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-ambiguous-amount:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-amount",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-ambiguous-amount:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "The amount cannot be normalized unambiguously.",
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "The amount separators are ambiguous."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "The amount separators are ambiguous."
+        ]
+      },
+      "python_expected": {
+        "normalized_amount": null,
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "total-detail-overlap",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "rows": [
+          "Investitionen Mobile Sachanlagen total",
+          "Mobile Sachanlagen"
+        ],
+        "source_ids": [
+          "synthetic:obs-overlap-total:amount",
+          "synthetic:obs-overlap-detail:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-overlap-total",
+            "account_nr": null,
+            "raw_label": "Investitionen Mobile Sachanlagen total",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "12'500.00",
+            "normalized_amount": "12500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-overlap-total:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-overlap-total",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-overlap-total:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-overlap-total:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-overlap-total",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-overlap-total:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/1",
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "Investment total for mobile assets.",
+            "row_kind": "total",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": [
+              "obs-overlap-detail"
+            ]
+          },
+          {
+            "observation_id": "obs-overlap-detail",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "12'500.00",
+            "normalized_amount": "12500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-overlap-detail:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-overlap-detail",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-overlap-detail:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-overlap-detail:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-overlap-detail",
+                "column_id": "col-current",
+                "cell_id": "synthetic:obs-overlap-detail:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/1",
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "Detail rows overlap the supplied total.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": [
+              "obs-overlap-total"
+            ]
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "overlap_preserved": true,
+        "do_not_sum_both": true
+      }
+    },
+    {
+      "case_id": "eligible-investment-paraphrase",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen mobile Sachanlagen",
+        "row": "Maschinenanschaffung (Traktor)",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "12'500.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/1"
+        ],
+        "source_ids": [
+          "synthetic:obs-invest-paraphrase:label",
+          "synthetic:obs-invest-paraphrase:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-invest-paraphrase",
+            "account_nr": null,
+            "raw_label": "Maschinenanschaffung (Traktor)",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "12'500.00",
+            "normalized_amount": "12500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-invest-paraphrase:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-invest-paraphrase",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-invest-paraphrase:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-invest-paraphrase:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-invest-paraphrase",
+                "column_id": "col-value",
+                "cell_id": "synthetic:obs-invest-paraphrase:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/1",
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "The investment section and tractor purchase describe a mobile asset acquisition.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_33000",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "ocr-account-prefix-uncertain",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "??999999 Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "500.00"
+        },
+        "source_ids": [
+          "synthetic:obs-prefix-uncertain:label",
+          "synthetic:obs-prefix-uncertain:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-prefix-uncertain",
+            "account_nr": null,
+            "raw_label": "??999999 Mobile Sachanlagen",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "500.00",
+            "normalized_amount": "500.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-prefix-uncertain:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-prefix",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-prefix-uncertain:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-prefix-uncertain:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-prefix",
+                "column_id": "col-value",
+                "cell_id": "synthetic:obs-prefix-uncertain:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "unmatched",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [],
+            "match_reason": "The OCR account prefix is uncertain; do not treat the row as unnumbered.",
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "An account prefix may be corrupted by OCR."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "An account prefix may be corrupted by OCR."
+        ]
+      },
+      "python_expected": {
+        "mapping_method": "unmatched",
+        "proposed_entry_ref": null,
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "no-suitable-approximate-candidate",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Sonstiger Aufwand",
+        "row": "Pachtzins f?r Lagerraum",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "50.00"
+        },
+        "approximate_entry_refs": [],
+        "source_ids": [
+          "synthetic:obs-no-candidate:label",
+          "synthetic:obs-no-candidate:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-no-candidate",
+            "account_nr": null,
+            "raw_label": "Pachtzins f?r Lagerraum",
+            "section_heading": null,
+            "column_header": "Berichtsjahr",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "50.00",
+            "normalized_amount": "50.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:obs-no-candidate:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-no-candidate",
+                "column_id": "label",
+                "cell_id": "synthetic:obs-no-candidate:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:obs-no-candidate:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-no-candidate",
+                "column_id": "col-value",
+                "cell_id": "synthetic:obs-no-candidate:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "unmatched",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": null,
+            "candidate_entry_refs": [],
+            "match_reason": "No supplied approximate candidate represents this expense.",
+            "row_kind": "detail",
+            "needs_review": true,
+            "review_reasons": [
+              "No suitable candidate is supplied."
+            ],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": true,
+        "review_reasons": [
+          "No suitable candidate is supplied."
+        ]
+      },
+      "python_expected": {
+        "mapping_method": "unmatched",
+        "proposed_entry_ref": null,
+        "needs_review": true
+      }
+    },
+    {
+      "case_id": "approximate-entry-00",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Wertschriften, Geldanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/0"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-00:label",
+          "synthetic:approximate-entry-00:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-00",
+            "account_nr": null,
+            "raw_label": "Wertschriften, Geldanlagen",
+            "section_heading": "Investitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-00:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-00",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-00:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-00:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-00",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-00:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/0",
+            "candidate_entry_refs": [
+              "/approximate/0"
+            ],
+            "match_reason": "Synthetic heading and row label support Investitionen: Wertschriften, Geldanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_31000",
+        "mapping_entry_ref": "/approximate/0",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-01",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/1"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-01:label",
+          "synthetic:approximate-entry-01:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-01",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": "Investitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-01:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-01",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-01:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-01:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-01",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-01:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/1",
+            "candidate_entry_refs": [
+              "/approximate/1"
+            ],
+            "match_reason": "Synthetic heading and row label support Investitionen: Mobile Sachanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_33000",
+        "mapping_entry_ref": "/approximate/1",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-02",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Immobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/2"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-02:label",
+          "synthetic:approximate-entry-02:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-02",
+            "account_nr": null,
+            "raw_label": "Immobile Sachanlagen",
+            "section_heading": "Investitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-02:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-02",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-02:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-02:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-02",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-02:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/2",
+            "candidate_entry_refs": [
+              "/approximate/2"
+            ],
+            "match_reason": "Synthetic heading and row label support Investitionen: Immobile Sachanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_36000",
+        "mapping_entry_ref": "/approximate/2",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-03",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Investitionen",
+        "row": "Immaterielle Anlagen, Aktivierter Aufwand",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/3"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-03:label",
+          "synthetic:approximate-entry-03:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-03",
+            "account_nr": null,
+            "raw_label": "Immaterielle Anlagen, Aktivierter Aufwand",
+            "section_heading": "Investitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-03:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-03",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-03:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-03:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-03",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-03:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/3",
+            "candidate_entry_refs": [
+              "/approximate/3"
+            ],
+            "match_reason": "Synthetic heading and row label support Investitionen: Immaterielle Anlagen, Aktivierter Aufwand.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1041_38000",
+        "mapping_entry_ref": "/approximate/3",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-04",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Desinvestitionen",
+        "row": "Wertschriften, Geldanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/4"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-04:label",
+          "synthetic:approximate-entry-04:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-04",
+            "account_nr": null,
+            "raw_label": "Wertschriften, Geldanlagen",
+            "section_heading": "Desinvestitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-04:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-04",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-04:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-04:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-04",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-04:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/4",
+            "candidate_entry_refs": [
+              "/approximate/4"
+            ],
+            "match_reason": "Synthetic heading and row label support Desinvestitionen: Wertschriften, Geldanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1081_31000",
+        "mapping_entry_ref": "/approximate/4",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-05",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Desinvestitionen",
+        "row": "Mobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/5"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-05:label",
+          "synthetic:approximate-entry-05:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-05",
+            "account_nr": null,
+            "raw_label": "Mobile Sachanlagen",
+            "section_heading": "Desinvestitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-05:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-05",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-05:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-05:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-05",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-05:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/5",
+            "candidate_entry_refs": [
+              "/approximate/5"
+            ],
+            "match_reason": "Synthetic heading and row label support Desinvestitionen: Mobile Sachanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1081_33000",
+        "mapping_entry_ref": "/approximate/5",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-06",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Desinvestitionen",
+        "row": "Immobile Sachanlagen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/6"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-06:label",
+          "synthetic:approximate-entry-06:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-06",
+            "account_nr": null,
+            "raw_label": "Immobile Sachanlagen",
+            "section_heading": "Desinvestitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-06:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-06",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-06:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-06:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-06",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-06:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/6",
+            "candidate_entry_refs": [
+              "/approximate/6"
+            ],
+            "match_reason": "Synthetic heading and row label support Desinvestitionen: Immobile Sachanlagen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1081_36000",
+        "mapping_entry_ref": "/approximate/6",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-07",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Desinvestitionen",
+        "row": "Immaterielle Anlagen, Aktivierter Aufwand",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/7"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-07:label",
+          "synthetic:approximate-entry-07:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-07",
+            "account_nr": null,
+            "raw_label": "Immaterielle Anlagen, Aktivierter Aufwand",
+            "section_heading": "Desinvestitionen",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-07:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-07",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-07:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-07:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-07",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-07:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/7",
+            "candidate_entry_refs": [
+              "/approximate/7"
+            ],
+            "match_reason": "Synthetic heading and row label support Desinvestitionen: Immaterielle Anlagen, Aktivierter Aufwand.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1081_38000",
+        "mapping_entry_ref": "/approximate/7",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-08",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Finanzierungstätigkeit",
+        "row": "Finanzierung: Zusätzliches Fremdkapital",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/8"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-08:label",
+          "synthetic:approximate-entry-08:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-08",
+            "account_nr": null,
+            "raw_label": "Finanzierung: Zusätzliches Fremdkapital",
+            "section_heading": "Finanzierungstätigkeit",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-08:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-08",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-08:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-08:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-08",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-08:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/8",
+            "candidate_entry_refs": [
+              "/approximate/8"
+            ],
+            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Finanzierung: Zusätzliches Fremdkapital.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1042_65100",
+        "mapping_entry_ref": "/approximate/8",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-09",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Finanzierungstätigkeit",
+        "row": "Finanzierung: Einlagen aus dem Privatvermögen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/9"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-09:label",
+          "synthetic:approximate-entry-09:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-09",
+            "account_nr": null,
+            "raw_label": "Finanzierung: Einlagen aus dem Privatvermögen",
+            "section_heading": "Finanzierungstätigkeit",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-09:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-09",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-09:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-09:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-09",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-09:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/9",
+            "candidate_entry_refs": [
+              "/approximate/9"
+            ],
+            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Finanzierung: Einlagen aus dem Privatvermögen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1042_65100",
+        "mapping_entry_ref": "/approximate/9",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-10",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Finanzierungstätigkeit",
+        "row": "Definanzierung: Tilgung Fremdkapital",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/10"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-10:label",
+          "synthetic:approximate-entry-10:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-10",
+            "account_nr": null,
+            "raw_label": "Definanzierung: Tilgung Fremdkapital",
+            "section_heading": "Finanzierungstätigkeit",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-10:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-10",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-10:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-10:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-10",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-10:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/10",
+            "candidate_entry_refs": [
+              "/approximate/10"
+            ],
+            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Definanzierung: Tilgung Fremdkapital.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1082_65100",
+        "mapping_entry_ref": "/approximate/10",
+        "needs_review": false
+      }
+    }
+  ]
+}

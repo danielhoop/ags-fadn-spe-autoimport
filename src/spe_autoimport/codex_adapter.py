@@ -218,6 +218,8 @@ class LocalCodexProvider(StructuredResponsePort):
         # travel only on stdin; no request text is interpolated into arguments.
         return [
             self.config.executable,
+            "--ask-for-approval",
+            "never",
             "exec",
             "--ephemeral",
             "--ignore-user-config",

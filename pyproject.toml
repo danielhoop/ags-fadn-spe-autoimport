@@ -23,5 +23,5 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-spe_autoimport = ["schemas/*.schema.json", "prompts/*.md"]
+spe_autoimport = ["schemas/*.schema.json", "prompts/*.md", "prompts/*.json"]
 

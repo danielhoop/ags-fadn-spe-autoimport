@@ -203,7 +203,8 @@ was checked against CLI 0.177.4 during initial implementation and CLI 0.178.0
 during the live smoke. Each adapter request runs the equivalent of:
 
 ```text
-codex exec --ephemeral --ignore-user-config --skip-git-repo-check \
+codex --ask-for-approval never exec --ephemeral \
+  --ignore-user-config --skip-git-repo-check \
   --disable shell_tool \
   --model gpt-6-luna -c model_reasoning_effort=high \
   --sandbox read-only \
@@ -213,6 +214,11 @@ codex exec --ephemeral --ignore-user-config --skip-git-repo-check \
 
 The final `-` reads the prompt from stdin. Codex's output schema is checked
 again by the adapter before the response crosses the provider-neutral port.
+The child invocation explicitly uses `--ask-for-approval never` to request
+noninteractive execution without changing the user's saved reviewer policy.
+The read-only sandbox and disabled shell tool remain in effect. A thread or
+managed policy that still requires a human reviewer can reject `codex exec`;
+in that case, no live extraction result is available.
 The adapter disables the shell tool, ignores user configuration (including
 user MCP setup), and runs in a read-only sandbox. It does not enable network or
 search tools and does not use the CLI's dangerous approval and sandbox bypass.
@@ -308,6 +314,87 @@ compatibility checks are deferred with the Linux platform scope.
 The controlled adapter and batch tests cover success, ordering, same-name
 provenance, conversion errors, timeout/cancellation, table evidence, and
 temporary-directory cleanup with paths containing spaces.
+
+## Compact tables and semantic extraction
+
+`spe_autoimport.extraction` reconstructs compact tables from raw Docling output
+or the ordered batch artifact. It keeps stable source IDs, file/document/page,
+table, row, column and Docling item references, raw cell strings, spans and
+section text. Cells with missing or conflicting alignment remain isolated and
+marked for review. It does not join them by proximity. For batch artifacts,
+geometry assisted placements retain the batch alignment review flag.
+
+Clear header rules run in Python first. `Berichtsjahr` maps to current,
+`Vorjahr` to previous, and explicit 31 December closing dates are checked
+against the requested year. Difference, change, budget, plan and percentage
+columns remain other. The focused header prompt is called only for columns the
+rules cannot resolve; unsupported, duplicate or conflicting assignments remain
+unknown with review. Numeric values never establish a period.
+
+Continuation headers are inherited only when the source artifact explicitly
+links the table to a preceding table with `continuation_of` and the column
+layouts agree. The compact request retains the original header cell references
+and records the continuation context; page adjacency alone never carries a
+period forward.
+
+Semantic requests use compact row chunks with shared headers, section context,
+stable source references, the actual output schema, all authoritative
+approximate entries, and only account mappings relevant to leading numbers in
+that chunk. The checked in production mapping currently has 11 approximate
+entries; the implementation loads the complete array instead of hard coding a
+count. A row larger than the configured request bound fails visibly instead
+of being silently truncated. Python checks response schema, source IDs, raw
+labels/headers/amounts, role and year consistency, exact account relationships,
+approximate membership/type eligibility and decimal normalization. Non-empty
+Docling value cells omitted by the model are retained as reviewable observations.
+Chunk merging deduplicates identical observation IDs and rejects conflicting
+duplicates.
+
+After producing an ordered Docling artifact, run semantic extraction with the
+requested local Codex model:
+
+```powershell
+.\.venv\Scripts\python.exe -m spe_autoimport.cli extract `
+  --artifact "artifacts/import.docling.json" `
+  --import-id "<reviewed-import-id>" `
+  --farm-id "<reviewed-farm-id>" `
+  --financial-year <reviewed-year> `
+  --output "artifacts/import.extraction.json"
+```
+
+The extraction evidence file records the mapping hash, prompt versions,
+sanitized provider diagnostics and structured observations. It does not store
+full prompt input or raw model logs. The initial provider still requires local
+Codex access to its user runtime; if its app-server cannot initialize, the
+command fails and no live extraction should be claimed.
+
+Focused extraction checks:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_extraction.py" -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_llm_adapter.py" -v
+.\.venv\Scripts\python.exe -m spe_autoimport.cli extract --help
+```
+
+The reviewable semantic prompt and synthetic input/response cases are
+`src/spe_autoimport/prompts/extraction-v1.md` and
+`src/spe_autoimport/prompts/extraction-examples-v1.json`. The fixtures use the
+same strict response schema as runtime requests and carry a prompt version.
+They cover exact current/previous mapping, investment/disposal distinctions,
+ambiguous mobile/immobile labels, unknown numbered accounts, uncertain OCR
+prefixes, absent candidates, previous/current-only mismatch, ambiguous amounts
+and total/detail overlap. Synthetic IDs in these examples are never evidence
+for a real import.
+
+The real Windows Docling preview, candidate row inspection and blocked live
+Codex attempt are recorded in `doc/task-005-evaluation.md`.
+
+Amounts with uncertain grouping or signs are kept raw, normalized to null and
+marked for review. A dash is not treated as zero unless the document supplies a
+clear convention. The parser handles apostrophe/space grouping, comma decimals,
+parentheses and trailing minus; it deliberately does not guess when separators
+conflict. No OCR confidence score is available in Docling, so uncertain source
+text still needs review.
 
 The repeatable OCR fixture at
 `tests/fixtures/scanned-agro-office-page-2.pdf` is a one-page raster rendering

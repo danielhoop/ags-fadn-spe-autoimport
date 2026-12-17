@@ -178,7 +178,8 @@ class CodexAdapterTests(unittest.TestCase):
         process = self.factory.processes[0]
         argv = process.argv
         self.assertEqual(argv[0], r"C:\Program Files\Codex\codex.cmd")
-        self.assertEqual(argv[1], "exec")
+        self.assertEqual(argv[1:3], ["--ask-for-approval", "never"])
+        self.assertEqual(argv[3], "exec")
         self.assertIn("--ephemeral", argv)
         self.assertIn("--ignore-user-config", argv)
         self.assertIn("--skip-git-repo-check", argv)

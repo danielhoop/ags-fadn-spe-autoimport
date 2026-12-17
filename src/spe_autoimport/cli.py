@@ -26,6 +26,8 @@ from spe_autoimport.conversion import (
     MAX_TIMEOUT_SECONDS,
 )
 from spe_autoimport.contracts import load_schema, schema_names
+from spe_autoimport.extraction import extract_tables, reconstruct_compact_tables
+from spe_autoimport.mapping import MappingCatalog
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -131,6 +133,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_MAX_PAGES,
     )
+
+    extract_parser = subparsers.add_parser(
+        "extract",
+        help="extract evidence-backed observations from a Docling import artifact",
+    )
+    extract_parser.add_argument("--artifact", required=True, type=Path)
+    extract_parser.add_argument("--import-id", required=True)
+    extract_parser.add_argument("--farm-id", required=True)
+    extract_parser.add_argument("--financial-year", required=True, type=int)
+    extract_parser.add_argument("--output", required=True, type=Path)
+    extract_parser.add_argument("--max-rows-per-request", type=int, default=40)
+    extract_parser.add_argument("--max-request-bytes", type=int, default=750_000)
     return parser
 
 
@@ -139,6 +153,57 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "schema":
         print(json.dumps(load_schema(args.schema_name), ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "extract":
+        try:
+            from spe_autoimport.codex_adapter import CodexAdapterError, LocalCodexProvider
+
+            artifact = json.loads(args.artifact.read_text(encoding="utf-8"))
+            catalog = MappingCatalog.load_authoritative()
+            tables = reconstruct_compact_tables(artifact, args.financial_year)
+
+            class RecordingProvider:
+                def __init__(self) -> None:
+                    self.provider = LocalCodexProvider()
+                    self.diagnostics = []
+                    self.prompt_versions = []
+
+                def complete(self, request, **kwargs):
+                    response = self.provider.complete(request, **kwargs)
+                    self.prompt_versions.append(request.prompt_version)
+                    self.diagnostics.append(response.diagnostics.__dict__)
+                    return response
+
+            recorder = RecordingProvider()
+            result = extract_tables(
+                tables, import_id=args.import_id, farm_id=args.farm_id,
+                reporting_year=args.financial_year, catalog=catalog,
+                provider=recorder, max_rows=args.max_rows_per_request,
+                max_input_bytes=args.max_request_bytes,
+            )
+            output = args.output.expanduser().resolve()
+            output.parent.mkdir(parents=True, exist_ok=True)
+            evidence = {
+                "schema": "https://saimo.example/spe-autoimport/extraction-run/v1",
+                "import_metadata": {"import_id": args.import_id, "farm_id": args.farm_id,
+                                    "reporting_year": args.financial_year},
+                "mapping": catalog.identity.to_dict(),
+                "prompt_versions": list(dict.fromkeys(recorder.prompt_versions)),
+                "provider_diagnostics": recorder.diagnostics,
+                "result": result.to_dict(),
+            }
+            output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except (OSError, json.JSONDecodeError, ValueError, ConversionError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:
+            # Adapter and provider failures are surfaced without document contents.
+            from spe_autoimport.codex_adapter import CodexAdapterError
+            if isinstance(exc, CodexAdapterError):
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            raise
+        print(f"Wrote extraction evidence: {output}")
         return 0
     if args.command == "convert":
         try:
