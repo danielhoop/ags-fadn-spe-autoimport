@@ -156,7 +156,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "extract":
         try:
-            from spe_autoimport.codex_adapter import CodexAdapterError, LocalCodexProvider
+            from spe_autoimport.openai_adapter import OpenAIAdapterError, OpenAIProvider
 
             artifact = json.loads(args.artifact.read_text(encoding="utf-8"))
             catalog = MappingCatalog.load_authoritative()
@@ -164,7 +164,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             class RecordingProvider:
                 def __init__(self) -> None:
-                    self.provider = LocalCodexProvider()
+                    self.provider = OpenAIProvider()
                     self.diagnostics = []
                     self.prompt_versions = []
 
@@ -198,8 +198,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         except Exception as exc:
             # Adapter and provider failures are surfaced without document contents.
-            from spe_autoimport.codex_adapter import CodexAdapterError
-            if isinstance(exc, CodexAdapterError):
+            from spe_autoimport.openai_adapter import OpenAIAdapterError
+            if isinstance(exc, OpenAIAdapterError):
                 print(f"error: {exc}", file=sys.stderr)
                 return 2
             raise

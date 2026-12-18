@@ -160,107 +160,80 @@ references and the configured OCR language. Docling does not provide a
 per-character confidence score in this artifact, so OCR output still needs
 human review where the source is unclear.
 
-## Local Codex structured response adapter
+## OpenAI structured response provider
 
-The provider-neutral port in `spe_autoimport.llm` accepts a versioned prompt,
-compact JSON input, and a JSON Schema. `LocalCodexProvider` implements that
-port with one new Codex process for every request. Each process runs from a
-private temporary directory, receives the request on stdin, and uses
-`--ephemeral`; it never resumes another request. Request diagnostics expose
-the input/output hashes and byte counts, model, prompt version, elapsed time,
-and process status. Successful request diagnostics do not include document
-text or raw process output.
-When Codex exits unsuccessfully, `CodexProcessError` includes the exit status
-and captured byte counts; stderr and stdout content are omitted by default.
-Set `CodexAdapterConfig(include_stderr_excerpt=True)` only for a controlled
-debug session if an excerpt is needed. The excerpt is capped at 8 KiB and may
-contain document content echoed by the CLI, so treat it as sensitive. Schema
-validation failures report the failing response path without echoing returned
-values.
-The default concurrency limit is two requests and can be lowered or raised in
-`CodexAdapterConfig`.
+The provider-neutral port in `spe_autoimport.llm` accepts versioned
+instructions, compact JSON input, and an output JSON Schema. `OpenAIProvider`
+implements it with one stateless Responses API request per completion. It
+always selects `gpt-6-luna` with `reasoning.effort=high`; neither setting can be
+silently overridden. The model supports Responses, structured outputs, and
+high reasoning effort.
 
-On Windows, install the Codex CLI if needed and authenticate interactively:
+Set `API_KEY_SPE` in the process environment or a deployment secret manager.
+The provider reads no other credential variable and passes the key explicitly
+to the official OpenAI Python SDK. Do not place the key in source control,
+command arguments, fixtures, or logs. To enter it without echoing it in a
+PowerShell session:
 
-```powershell
-npm install -g @openai/codex
-codex login
-codex login status
-```
+~~~powershell
+$secret = Read-Host -Prompt "OpenAI API key" -AsSecureString
+$env:API_KEY_SPE = [System.Net.NetworkCredential]::new("", $secret).Password
+Remove-Variable secret
+~~~
 
-No API key or access token belongs in the project or its logs. The adapter
-uses `codex` from `PATH` by default. To select a different installed executable
-(including a path containing spaces), set
-`SPE_AUTOIMPORT_CODEX_EXECUTABLE` to the executable path; it is passed as one
-argument and is not split into command options. Request text travels through
-stdin only.
+The SDK setup is included in `scripts/requirements.txt`. Requests use the
+Responses API with a strict JSON Schema, `store=false`, no tools, and a separate
+developer message for instructions and user message for untrusted document
+data. Every returned body is checked against the complete application schema
+and domain contracts before it crosses the provider-neutral port. Because
+strict API schemas support a narrower JSON Schema subset, the provider sends a
+structural projection (resolving local references and omitting conditional and
+composition keywords); the full checked-in schema remains the authoritative
+local validator. API errors and invalid responses are surfaced without
+including credentials, document text, or returned values.
 
-The Codex CLI help exposed `--output-schema`, `--output-last-message`,
-`--ephemeral`, `--ignore-user-config`, `--skip-git-repo-check`, `--disable`,
-`--sandbox`, `--model`, and `-c`. The adapter supplies both settings explicitly
-on each request and does not rely on the user's configured model. Compatibility
-was checked against CLI 0.177.4 during initial implementation and CLI 0.178.0
-during the live smoke. Each adapter request runs the equivalent of:
+The default request timeout is 300 seconds and concurrency limit is two.
+Timeouts are applied to the API call. Cancellation is checked before submission
+and after the response; an in-flight synchronous SDK request cannot be
+interrupted independently, so it ends at its configured timeout. No Codex
+home, Codex CLI, subprocess approval, or request temporary directory is used.
 
-```text
-codex --ask-for-approval never exec --ephemeral \
-  --ignore-user-config --skip-git-repo-check \
-  --disable shell_tool \
-  --model gpt-6-luna -c model_reasoning_effort=high \
-  --sandbox read-only \
-  --output-schema <private-schema-file> --json \
-  --output-last-message <private-response-file> -
-```
+Run a synthetic provider smoke check from the repository root after setting
+`API_KEY_SPE`:
 
-The final `-` reads the prompt from stdin. Codex's output schema is checked
-again by the adapter before the response crosses the provider-neutral port.
-The child invocation explicitly uses `--ask-for-approval never` to request
-noninteractive execution without changing the user's saved reviewer policy.
-The read-only sandbox and disabled shell tool remain in effect. A thread or
-managed policy that still requires a human reviewer can reject `codex exec`;
-in that case, no live extraction result is available.
-The adapter disables the shell tool, ignores user configuration (including
-user MCP setup), and runs in a read-only sandbox. It does not enable network or
-search tools and does not use the CLI's dangerous approval and sandbox bypass.
-These controls keep the extraction model from receiving document execution or
-write tools. The prompt places compact document evidence in a distinct JSON
-data block and tells the model to treat it as untrusted.
+~~~powershell
+.\.venv\Scripts\python.exe -m spe_autoimport.openai_adapter
+~~~
 
-Run a real synthetic structured-output smoke check using the requested model
-and reasoning setting from the project root:
+It sends only a synthetic Berichtsjahr 2018 header request and prints
+sanitized classifications and diagnostics. It does not submit source PDFs.
+After the operator funded the account, the live synthetic smoke passed with
+`gpt-6-luna` and high reasoning, correctly classifying the 2018 header. The live
+Docling extraction attempt subsequently failed overlap-reference validation;
+no extraction artifact was written. See `doc/task-005-evaluation.md` for evidence.
 
-```powershell
-.\.venv\Scripts\python.exe -m spe_autoimport.codex_adapter
-```
+Before funding, the live synthetic smoke reached the API but returned HTTP
+429 without a model response. A follow-up synthetic request identified error type
+`insufficient_quota`; the operator must check API billing, credits, and project
+usage limits for `API_KEY_SPE` before retrying. The provider recognizes this known
+type/code and reports a fixed actionable error. It omits the response body to keep
+errors free of credentials and document data, so this run does not establish
+model availability. Check API quota and request limits before retrying; the
+current result is recorded in `doc/task-005-evaluation.md`.
 
-It checks a small `Berichtsjahr 2018` header request and prints only the
-classification and sanitized diagnostics. It does not submit source PDFs.
-If this invocation cannot authenticate, find the CLI, access the requested
-model, or return schema-valid output, keep that as a concrete verification
-blocker; do not substitute another model or provider.
+The compact header fallback and semantic prompts remain at
+`src/spe_autoimport/prompts/header-classification-v1.md` and
+`src/spe_autoimport/prompts/extraction-v1.md`. Both keep document evidence in a
+distinct JSON data block and instruct the model to treat it as untrusted.
+Provider tests use a fake API client and make no network request.
 
-On 2026-12-16, the documented smoke completed successfully with CLI 0.178.0,
-`gpt-6-luna`, and high reasoning. The synthetic `Berichtsjahr 2018` header was
-returned as current for 2018, and the adapter accepted the schema-valid
-structured response. This verifies model availability and authentication for
-that invocation. The smoke uses synthetic header evidence only and does not
-submit source PDFs.
+Focused provider and extraction checks:
 
-The compact header fallback request and inspectable prompt are defined in
-`spe_autoimport.llm` and `src/spe_autoimport/prompts/header-classification-v1.md`.
-It receives unresolved column IDs, headers, section/year/continuation context,
-and compact evidence entries with source IDs and text. The model may answer
-`unknown`; the adapter requires review for abstentions and validates every
-returned column and evidence ID against the request.
-
-Run the controlled adapter and header-contract tests from the project root:
-
-```powershell
+~~~powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_llm_adapter.py -v
-```
-
-These tests use a controlled subprocess; the real smoke above separately checks
-the installed CLI, authentication, requested model, and structured output.
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_extraction.py -v
+.\.venv\Scripts\spe-autoimport.exe extract --help
+~~~
 
 ## Timeouts, cancellation, and errors
 
@@ -351,7 +324,7 @@ Chunk merging deduplicates identical observation IDs and rejects conflicting
 duplicates.
 
 After producing an ordered Docling artifact, run semantic extraction with the
-requested local Codex model:
+requested OpenAI API model:
 
 ```powershell
 .\.venv\Scripts\python.exe -m spe_autoimport.cli extract `
@@ -364,9 +337,8 @@ requested local Codex model:
 
 The extraction evidence file records the mapping hash, prompt versions,
 sanitized provider diagnostics and structured observations. It does not store
-full prompt input or raw model logs. The initial provider still requires local
-Codex access to its user runtime; if its app-server cannot initialize, the
-command fails and no live extraction should be claimed.
+full prompt input or raw model logs. Extraction requires network access and
+API_KEY_SPE. A live API extraction is not part of the local fixture tests.
 
 Focused extraction checks:
 
@@ -386,8 +358,8 @@ prefixes, absent candidates, previous/current-only mismatch, ambiguous amounts
 and total/detail overlap. Synthetic IDs in these examples are never evidence
 for a real import.
 
-The real Windows Docling preview, candidate row inspection and blocked live
-Codex attempt are recorded in `doc/task-005-evaluation.md`.
+The Windows Docling preview, candidate row inspection, and live API verification
+status are recorded in `doc/task-005-evaluation.md`.
 
 Amounts with uncertain grouping or signs are kept raw, normalized to null and
 marked for review. A dash is not treated as zero unless the document supplies a

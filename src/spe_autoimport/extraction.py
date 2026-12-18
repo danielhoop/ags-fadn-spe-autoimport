@@ -675,6 +675,7 @@ def validate_extraction_response(
     allowed_refs: dict[str, SourceReference] = {}
     allowed_columns: dict[str, CompactColumn] = {}
     allowed_rows: dict[str, CompactRow] = {}
+    allowed_overlap_source_ids: set[str] = set()
     for document in input_data.get("documents", []):
         if not isinstance(document, Mapping):
             continue
@@ -702,6 +703,17 @@ def validate_extraction_response(
                 if isinstance(cell_id, str):
                     # Source reference content is the authority for row/column IDs.
                     pass
+                column = allowed_columns.get(cell.get("column_id"))
+                if (
+                    column is not None
+                    and not column.is_label
+                    and isinstance(cell.get("raw_text"), str)
+                    and cell["raw_text"].strip()
+                ):
+                    allowed_overlap_source_ids.update(
+                        ref["source_id"] for ref in cell.get("source_refs", [])
+                        if isinstance(ref, Mapping) and isinstance(ref.get("source_id"), str)
+                    )
             if isinstance(row_id, str):
                 allowed_rows[row_id] = row
     if not set(response.software.evidence_source_ids).issubset(allowed_refs):
@@ -739,15 +751,24 @@ def validate_extraction_response(
     normalized_observations: list[Observation] = []
     seen_source_cells: set[str] = set()
     seen_row_columns: set[tuple[str, str]] = set()
+    unresolved_evidence_reference = False
     for observation in response.observations:
-        if not observation.source_ids or any(source_id not in allowed_refs for source_id in observation.source_ids):
-            raise ExtractionResponseError("Observation cites evidence outside the supplied compact tables")
+        valid_source_ids = tuple(source_id for source_id in observation.source_ids if source_id in allowed_refs)
+        has_unresolved_source_ids = len(valid_source_ids) != len(observation.source_ids)
+        if has_unresolved_source_ids:
+            unresolved_evidence_reference = True
         amount_ref = next((
-            allowed_refs[source_id] for source_id in observation.source_ids
+            allowed_refs[source_id] for source_id in valid_source_ids
             if allowed_refs[source_id].column_id
             and not allowed_columns.get(allowed_refs[source_id].column_id, CompactColumn("tmp", "")).is_label
         ), None)
-        if amount_ref is None or amount_ref.column_id not in allowed_columns or amount_ref.row_id not in allowed_rows:
+        if amount_ref is None:
+            # Do not trust an observation with no usable amount-cell evidence.
+            # The complete compact input is scanned below and non-empty cells
+            # that were not seen become Python-created review observations.
+            unresolved_evidence_reference = True
+            continue
+        if amount_ref.column_id not in allowed_columns or amount_ref.row_id not in allowed_rows:
             raise ExtractionResponseError("Observation does not identify a supplied source row and column")
         row_column = (amount_ref.row_id, amount_ref.column_id)
         if row_column in seen_row_columns:
@@ -763,8 +784,10 @@ def validate_extraction_response(
         classification = supplied_class.get("classification") if supplied_class else None
         role = classification.get("role", "unknown") if isinstance(classification, Mapping) else "unknown"
         year = classification.get("year") if isinstance(classification, Mapping) else None
-        needs_review = observation.needs_review
+        needs_review = observation.needs_review or has_unresolved_source_ids
         reasons = list(observation.review_reasons)
+        if has_unresolved_source_ids:
+            reasons.append("One or more model source references were outside the request and were ignored.")
         if amount_ref.column_id in conflicted_columns or observation.column_role.value != role or observation.year != year:
             needs_review = True
             reasons.append("The observation period conflicts with the supplied Python column classification.")
@@ -796,7 +819,7 @@ def validate_extraction_response(
         elif normalized is None:
             normalized = None
         source_cell_refs = tuple(
-            allowed_refs[source_id] for source_id in observation.source_ids
+            allowed_refs[source_id] for source_id in valid_source_ids
             if allowed_refs[source_id].row_id == amount_ref.row_id
             and allowed_refs[source_id].table_id == amount_ref.table_id
         )
@@ -959,18 +982,70 @@ def validate_extraction_response(
         for item in response.column_classifications
     )
     response_reasons = list(response.review_reasons)
+    if unresolved_evidence_reference:
+        response_reasons.append("One or more model source references could not be validated and were ignored.")
     if conflicted_columns:
         response_reasons.append("One or more LLM column roles conflict with Python classification.")
     if any(item.needs_review for item in normalized_observations) and not response_reasons:
         response_reasons.append("One or more extracted observations require review.")
-    response_observation_ids = {item.observation_id for item in normalized_observations}
+    # Overlap links identify source amount cells, not model-generated observation
+    # IDs. Normalize older responses that point at a returned observation ID, and
+    # retain only links that resolve to an amount cell from this compact request.
+    observation_id_to_source_ids: dict[str, list[str]] = {}
     for item in normalized_observations:
-        if not set(item.suspected_overlap_ids).issubset(response_observation_ids):
-            raise ExtractionResponseError("Observation references an overlap ID outside the validated extraction response")
+        amount_source_ids = [
+            ref.source_id for ref in item.source_refs
+            if ref.column_id in allowed_columns and not allowed_columns[ref.column_id].is_label
+        ]
+        observation_id_to_source_ids.setdefault(item.observation_id, []).extend(amount_source_ids)
+    unresolved_overlap_reference = False
+    normalized_with_overlaps: list[Observation] = []
+    for item in normalized_observations:
+        own_amount_ids = {
+            ref.source_id for ref in item.source_refs
+            if ref.column_id in allowed_columns and not allowed_columns[ref.column_id].is_label
+        }
+        retained_overlap_ids: list[str] = []
+        had_unresolved_overlap = False
+        for overlap_id in item.suspected_overlap_ids:
+            if overlap_id in allowed_overlap_source_ids:
+                target_source_id = overlap_id
+            else:
+                aliases = set(observation_id_to_source_ids.get(overlap_id, ()))
+                target_source_id = next(iter(aliases)) if len(aliases) == 1 else None
+            if (
+                target_source_id is None
+                or target_source_id not in allowed_overlap_source_ids
+                or target_source_id in own_amount_ids
+            ):
+                had_unresolved_overlap = True
+                unresolved_overlap_reference = True
+                continue
+            if target_source_id not in retained_overlap_ids:
+                retained_overlap_ids.append(target_source_id)
+        if had_unresolved_overlap:
+            item = replace(
+                item,
+                suspected_overlap_ids=tuple(retained_overlap_ids),
+                needs_review=True,
+                review_reasons=tuple(dict.fromkeys((
+                    *item.review_reasons,
+                    "One or more suspected overlap references could not be resolved to another source amount cell.",
+                ))),
+            )
+        elif tuple(retained_overlap_ids) != item.suspected_overlap_ids:
+            item = replace(item, suspected_overlap_ids=tuple(retained_overlap_ids))
+        normalized_with_overlaps.append(item)
+    normalized_observations = normalized_with_overlaps
+    if unresolved_overlap_reference:
+        response_reasons.append("One or more suspected overlap references could not be resolved.")
     validated = replace(
         response, observations=tuple(normalized_observations),
         column_classifications=normalized_classes,
-        needs_review=response.needs_review or bool(conflicted_columns) or any(item.needs_review for item in normalized_observations),
+        needs_review=(
+            response.needs_review or unresolved_evidence_reference or bool(conflicted_columns)
+            or any(item.needs_review for item in normalized_observations)
+        ),
         review_reasons=tuple(dict.fromkeys(response_reasons)),
     )
     try:

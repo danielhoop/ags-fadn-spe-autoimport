@@ -43,7 +43,10 @@ def _source(source_id: str, row: str, column: str) -> SourceReference:
     )
 
 
-def _raw_table(headers: tuple[str, ...], row: tuple[str, ...], *, year_headings: bool = True) -> dict[str, Any]:
+def _raw_table(
+    headers: tuple[str, ...], row: tuple[str, ...], *, year_headings: bool = True,
+    extra_rows: tuple[tuple[str, ...], ...] = (),
+) -> dict[str, Any]:
     cells = []
     for col, header in enumerate(headers):
         if not header:
@@ -53,17 +56,18 @@ def _raw_table(headers: tuple[str, ...], row: tuple[str, ...], *, year_headings:
             "row_span": 1, "col_span": 1, "column_header": True,
             "row_header": False, "row_section": False, "self_ref": f"#/tables/0/cells/{col}",
         })
-    for col, text in enumerate(row):
-        if not text:
-            continue
-        cells.append({
-            "text": text, "start_row_offset_idx": 4, "start_col_offset_idx": col,
-            "row_span": 1, "col_span": 1, "column_header": False,
-            "row_header": col == 0, "row_section": False,
-            "self_ref": f"#/tables/0/cells/{len(headers)+col}",
-        })
+    for row_index, data_row in enumerate((row, *extra_rows)):
+        for col, text in enumerate(data_row):
+            if not text:
+                continue
+            cells.append({
+                "text": text, "start_row_offset_idx": 4 + row_index, "start_col_offset_idx": col,
+                "row_span": 1, "col_span": 1, "column_header": False,
+                "row_header": col == 0, "row_section": False,
+                "self_ref": f"#/tables/0/cells/{len(headers) * (row_index + 1) + col}",
+            })
     return {"self_ref": "#/tables/0", "prov": [{"page_no": 2}],
-            "captions": [], "data": {"table_cells": cells, "num_rows": 5, "num_cols": len(headers)}}
+            "captions": [], "data": {"table_cells": cells, "num_rows": 4 + len(extra_rows) + 1, "num_cols": len(headers)}}
 
 
 class FakeProvider:
@@ -418,6 +422,82 @@ class CompactExtractionTests(unittest.TestCase):
         }, {entry.entry_ref for entry in self.catalog.lookup_account("1000", "current").entries
             + self.catalog.lookup_account("1000", "previous").entries})
         validate_json(result.to_dict(), "extraction-response")
+
+    def test_overlap_links_use_supplied_source_ids_and_unresolved_targets_flag_review(self) -> None:
+        raw = _raw_table(
+            ("", "Berichtsjahr 2018"), ("1000 Total", "1'000.00"),
+            extra_rows=(("1000 Detail", "1'000.00"),),
+        )
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        request = build_extraction_requests(
+            (table,), import_id="overlap-import", farm_id="overlap-farm",
+            reporting_year=2018, catalog=self.catalog,
+        )[0]
+        document = request.input_data["documents"][0]
+        value_column = next(column for column in document["columns"] if not column["is_label"])
+        first_row, second_row = document["rows"]
+        first_label, first_amount = first_row["cells"]
+        second_amount = second_row["cells"][1]
+        target_source_id = second_amount["source_refs"][0]["source_id"]
+        invented_first_ref = {
+            **first_amount["source_refs"][0],
+            "source_id": "invented-first-source", "cell_id": "invented-first-cell",
+        }
+        invented_second_ref = {
+            **second_amount["source_refs"][0],
+            "source_id": "invented-second-source", "cell_id": "invented-second-cell",
+        }
+        response = {
+            "mapping_version": self.catalog.identity.version,
+            "software": {
+                "detected_software": "Agro-Office", "candidates": [],
+                "evidence_source_ids": [document["table_source_refs"][0]["source_id"]],
+                "needs_review": False, "review_reasons": [],
+            },
+            "column_classifications": [{
+                "column_id": value_column["column_id"], "raw_header": value_column["raw_header"],
+                "role": "current", "year": 2018,
+                "evidence_source_ids": value_column["classification"]["evidence_source_ids"],
+                "method": "llm", "needs_review": False, "review_reasons": [],
+            }],
+            "observations": [{
+                "observation_id": "model-total", "account_nr": "1000",
+                "raw_label": "1000 Total", "section_heading": first_row["section_heading"],
+                "column_header": value_column["raw_header"], "column_role": "current", "year": 2018,
+                "raw_amount": first_amount["raw_text"], "normalized_amount": "1000.00",
+                "source_refs": [
+                    first_label["source_refs"][0], first_amount["source_refs"][0], invented_first_ref,
+                ],
+                "mapping_method": "account", "mapping_entry_refs": [],
+                "proposed_entry_ref": None, "candidate_entry_refs": [],
+                "match_reason": "Leading account number 1000.", "row_kind": "total",
+                "needs_review": False, "review_reasons": [],
+                "suspected_overlap_ids": [target_source_id, "invented-overlap-target"],
+            }, {
+                "observation_id": "model-detail", "account_nr": "1000",
+                "raw_label": "1000 Detail", "section_heading": second_row["section_heading"],
+                "column_header": value_column["raw_header"], "column_role": "current", "year": 2018,
+                "raw_amount": second_amount["raw_text"], "normalized_amount": "1000.00",
+                "source_refs": [invented_second_ref],
+                "mapping_method": "account", "mapping_entry_refs": [],
+                "proposed_entry_ref": None, "candidate_entry_refs": [],
+                "match_reason": "Leading account number 1000.", "row_kind": "detail",
+                "needs_review": False, "review_reasons": [], "suspected_overlap_ids": [],
+            }],
+            "diagnostics": [], "needs_review": False, "review_reasons": [],
+        }
+
+        validated = validate_extraction_response(response, request, self.catalog)
+        total = next(item for item in validated.observations if item.observation_id == "model-total")
+        self.assertEqual(total.suspected_overlap_ids, (target_source_id,))
+        self.assertTrue(total.needs_review)
+        self.assertNotIn("invented-first-source", total.source_ids)
+        self.assertTrue(any("overlap references" in reason for reason in total.review_reasons))
+        self.assertTrue(validated.needs_review)
+        self.assertEqual(len(validated.observations), 2)
+        fallback = next(item for item in validated.observations if item.observation_id.startswith("python-omitted:"))
+        self.assertEqual(fallback.raw_label, "1000 Detail")
+        self.assertTrue(fallback.needs_review)
 
     def test_end_to_end_provider_orchestration_validates_and_merges_source_cells(self) -> None:
         raw = _raw_table(("", "Abschluss 31.12.2018", "Abschluss 31.12.2017"),
