@@ -13,10 +13,15 @@ dependencies = [
     "jsonschema==4.26.0",
     "openai==3.73.0",
     "pypdf==7.4.2",
+    "pillow==13.0.0",
+    "python-multipart==0.0.34",
+    "starlette==1.10.0",
+    "uvicorn==0.57.0",
 ]
 
 [project.scripts]
 spe-autoimport = "spe_autoimport.cli:main"
+spe-autoimport-http = "spe_autoimport.http:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

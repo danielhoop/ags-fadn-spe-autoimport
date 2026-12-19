@@ -9,7 +9,7 @@
     "/v1/imports": {
       "post": {
         "operationId": "importDocuments",
-        "description": "One farm and financial year. Multi-page PDFs are accepted. Pages within each PDF are processed in their original order. See saimo-http-contract.md for ordering, limits and retry semantics. In each observation source reference, document_id is doc-N, where N is the one-based position in metadata.document_order (decimal, no leading zeros). The HTTP adapter translates internal document IDs to this public ID.",
+        "description": "One farm and financial year. Multi-page PDFs are accepted. Pages within each PDF are processed in their original order. See saimo-http-contract.md for ordering, limits and retry semantics. Document and page provenance is retained internally; public sources provide row, column and amount.",
         "requestBody": {
           "required": true,
           "content": {
@@ -293,6 +293,8 @@
           "observation_level"
         ],
         "properties": {
+          "needs_review": {"const": true},
+          "review_reasons": {"type": "array", "items": {"type": "string"}},
           "feature_level": {
             "type": "array",
             "items": {
@@ -340,6 +342,68 @@
                       },
                       "raw_amount": {
                         "type": "string"
+                      },
+                      "source_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "source_id",
+                            "document_id",
+                            "page_id",
+                            "table_id"
+                          ],
+                          "properties": {
+                            "source_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "document_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^doc-[1-9][0-9]*$"
+                            },
+                            "page_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "table_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "row_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "column_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cell_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "item_ref": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
                       }
                     },
                     "allOf": [
@@ -469,6 +533,68 @@
                       },
                       "raw_amount": {
                         "type": "string"
+                      },
+                      "source_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "source_id",
+                            "document_id",
+                            "page_id",
+                            "table_id"
+                          ],
+                          "properties": {
+                            "source_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "document_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^doc-[1-9][0-9]*$"
+                            },
+                            "page_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "table_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "row_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "column_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cell_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "item_ref": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
                       }
                     },
                     "allOf": [

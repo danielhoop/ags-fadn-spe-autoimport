@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import threading
 import time
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
@@ -20,19 +21,24 @@ DEFAULT_TIMEOUT_SECONDS = 600.0
 MAX_TIMEOUT_SECONDS = 3600.0
 DEFAULT_MAX_FILE_BYTES = 50 * 1024 * 1024
 DEFAULT_MAX_PAGES = 1000
+DOCUMENT_SUFFIXES = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
 HARD_MAX_FILE_BYTES = 1024 * 1024 * 1024
 HARD_MAX_PAGES = 10_000
 WORKER_STOP_GRACE_SECONDS = 2.0
 POLL_INTERVAL_SECONDS = 0.1
 
 
-def _run_in_workspace(worker_target: Callable, workspace: str, args: tuple) -> None:
+def _run_in_workspace(worker_target: Callable, workspace: str, args: tuple, quiet: bool) -> None:
     """Direct worker and library temporary files into the request workspace."""
     os.chdir(workspace)
     for name in ("TMPDIR", "TEMP", "TMP"):
         os.environ[name] = workspace
     tempfile.tempdir = workspace
-    worker_target(*args)
+    if quiet:
+        with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+            worker_target(*args)
+    else:
+        worker_target(*args)
 
 
 class ConversionError(RuntimeError):
@@ -70,6 +76,7 @@ class ConversionConfig:
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
     max_pages: int = DEFAULT_MAX_PAGES
     screen_ocr: bool = True
+    quiet_worker: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.screen_ocr, bool):
@@ -201,6 +208,7 @@ class ConversionAdapter(PdfConversionPort):
                     page_limit,
                     file_limit,
                 ) + ((self.config.screen_ocr,) if self._worker_target is convert_pdf_worker else ()),
+                self.config.quiet_worker,
             ),
             name="spe-autoimport-docling-worker",
         )
@@ -263,8 +271,8 @@ class ConversionAdapter(PdfConversionPort):
             raise ConversionFailed(f"Input PDF does not exist: {source}")
         if not source.is_file():
             raise ConversionFailed(f"Input PDF is not a file: {source}")
-        if source.suffix.lower() != ".pdf":
-            raise ConversionFailed(f"Input must be a PDF file: {source}")
+        if source.suffix.lower() not in DOCUMENT_SUFFIXES:
+            raise ConversionFailed(f"Input must be a PDF, PNG or JPEG file: {source}")
         if destination.suffix.lower() != ".json":
             raise ConversionFailed(
                 f"Output artifact must use a .json extension: {destination}"

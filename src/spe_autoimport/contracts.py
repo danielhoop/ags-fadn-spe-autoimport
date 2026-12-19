@@ -884,13 +884,13 @@ class ImportResult:
     needs_review: bool
     review_reasons: tuple[str, ...] = ()
 
-    def to_client_dict(self) -> dict[str, Any]:
+    def to_client_dict(self, *, include_evidence=False) -> dict[str, Any]:
         from spe_autoimport.client_result import client_result
-        return client_result(self)
+        return client_result(self, include_evidence=include_evidence)
 
-    def to_client_json(self) -> str:
+    def to_client_json(self, *, include_evidence=False) -> str:
         from spe_autoimport.client_result import dumps_client_result
-        return dumps_client_result(self.to_client_dict())
+        return dumps_client_result(self.to_client_dict(include_evidence=include_evidence))
 
     def __post_init__(self) -> None:
         _nonempty(self.import_id, "import_id")

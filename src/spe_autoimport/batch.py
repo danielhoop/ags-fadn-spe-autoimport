@@ -21,6 +21,7 @@ from spe_autoimport.conversion import (
     DEFAULT_MAX_FILE_BYTES,
     DEFAULT_MAX_PAGES,
     DEFAULT_TIMEOUT_SECONDS,
+    DOCUMENT_SUFFIXES,
     HARD_MAX_FILE_BYTES,
     HARD_MAX_PAGES,
     MAX_TIMEOUT_SECONDS,
@@ -84,6 +85,7 @@ class ImportRequest:
 
     metadata: ImportMetadata
     documents: tuple[Path | str, ...]
+    ordered_document_ids: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.metadata, ImportMetadata):
@@ -172,7 +174,9 @@ class ImportBatchConverter:
 
         deadline = time.monotonic() + self.config.max_batch_duration_seconds
         destination = Path(output_json).expanduser().resolve()
-        documents, input_bytes = self._prepare_documents(request.documents)
+        documents, input_bytes = self._prepare_documents(
+            request.documents, ordered_ids=request.ordered_document_ids,
+        )
         if any(document.path == destination for document in documents):
             raise ConversionFailed("Import output must not overwrite an input PDF")
 
@@ -314,6 +318,8 @@ class ImportBatchConverter:
     def _prepare_documents(
         self,
         paths: tuple[Path | str, ...],
+        *,
+        ordered_ids: bool = False,
     ) -> tuple[list[_SourceDocument], int]:
         candidates: list[tuple[int, Path, int, str | None, str | None]] = []
         total_bytes = 0
@@ -331,8 +337,8 @@ class ImportBatchConverter:
             problem_code: str | None = None
             size = 0
             try:
-                if path.suffix.lower() != ".pdf":
-                    raise ValueError(f"Input must be a PDF file: {path}")
+                if path.suffix.lower() not in DOCUMENT_SUFFIXES:
+                    raise ValueError(f"Input must be a PDF, PNG or JPEG file: {path}")
                 if not path.is_file():
                     raise FileNotFoundError(f"Input PDF is not a file: {path}")
                 size = path.stat().st_size
@@ -371,7 +377,8 @@ class ImportBatchConverter:
             occurrence = occurrences.get(occurrence_key, 0)
             occurrences[occurrence_key] = occurrence + 1
             stable_input = f"{path}\0{fingerprint}\0{occurrence}"
-            document_id = "doc-" + hashlib.sha256(stable_input.encode("utf-8")).hexdigest()[:24]
+            document_id = (f"doc-{order}" if ordered_ids else
+                           "doc-" + hashlib.sha256(stable_input.encode("utf-8")).hexdigest()[:24])
             prepared.append(
                 _SourceDocument(
                     order=order,

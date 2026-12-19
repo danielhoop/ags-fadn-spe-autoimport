@@ -112,7 +112,7 @@ def convert_pdf_worker(
     max_file_bytes: int,
     screen_ocr: bool = True,
 ) -> None:
-    """Convert one PDF and serialize the lossless Docling document structure."""
+    """Convert one PDF or image and serialize Docling's document structure."""
     source = Path(input_path)
     output = Path(artifact_path)
     error_output = Path(error_path)
@@ -120,7 +120,7 @@ def convert_pdf_worker(
     try:
         from docling.datamodel.base_models import InputFormat
         from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
-        from docling.document_converter import DocumentConverter, PdfFormatOption
+        from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 
         docling_version = importlib.metadata.version("docling")
     except (ImportError, importlib.metadata.PackageNotFoundError) as exc:
@@ -128,8 +128,15 @@ def convert_pdf_worker(
         return
 
     try:
-        prepared, kept, skipped = _prepare_pages(source, output.parent / "filtered.pdf", max_pages,
-                                                  screen_ocr=screen_ocr, artifacts_path=artifacts_path)
+        if source.suffix.lower() == ".pdf":
+            prepared, kept, skipped = _prepare_pages(
+                source, output.parent / "filtered.pdf", max_pages,
+                screen_ocr=screen_ocr, artifacts_path=artifacts_path,
+            )
+            input_format, format_option = InputFormat.PDF, PdfFormatOption
+        else:
+            prepared, kept, skipped = source, [1], []
+            input_format, format_option = InputFormat.IMAGE, ImageFormatOption
         pipeline_options = PdfPipelineOptions(
             do_ocr=True,
             do_table_structure=True,
@@ -140,10 +147,8 @@ def convert_pdf_worker(
             pipeline_options.artifacts_path = Path(artifacts_path)
 
         converter = DocumentConverter(
-            allowed_formats=[InputFormat.PDF],
-            format_options={
-                InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
-            },
+            allowed_formats=[input_format],
+            format_options={input_format: format_option(pipeline_options=pipeline_options)},
         )
         if kept:
             result = converter.convert(

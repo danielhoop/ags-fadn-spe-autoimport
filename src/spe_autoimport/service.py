@@ -1,4 +1,4 @@
-"""Shared synchronous application boundary for CLI and future HTTP callers."""
+"""Shared synchronous application boundary for CLI and HTTP callers."""
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -7,9 +7,18 @@ from tempfile import TemporaryDirectory
 from spe_autoimport.batch import ImportBatchConverter
 from spe_autoimport.aggregation import aggregate_observations
 from spe_autoimport.contracts import validate_json
+from spe_autoimport.conversion import ConversionTimedOut
 from spe_autoimport.extraction import extract_tables, reconstruct_compact_tables
 from spe_autoimport.llm import RequestScope
 from spe_autoimport.mapping import MappingCatalog
+
+
+class ImportConversionFailed(ValueError):
+    """No document could be converted successfully."""
+
+
+class NoUsableObservations(ValueError):
+    """Conversion succeeded but did not yield usable observations."""
 
 
 class ImportService:
@@ -43,8 +52,13 @@ class ImportService:
             return self._extract(artifact, request.metadata, scope)
 
     def _extract(self, artifact, metadata, scope):
-        if artifact.get("status") not in {"succeeded", "needs_review"}:
-            raise ValueError("Import conversion did not complete successfully")
+        if artifact.get("status") == "timed_out":
+            raise ConversionTimedOut("Import conversion timed out")
+        documents = artifact.get("documents")
+        if documents and all(document.get("status") == "empty" for document in documents):
+            raise NoUsableObservations("Import contains no usable observations")
+        if artifact.get("status") not in {"succeeded", "needs_review", "partial"}:
+            raise ImportConversionFailed("Import conversion did not complete successfully")
         tables = reconstruct_compact_tables(artifact, metadata.financial_year)
         response = extract_tables(tables, import_id=metadata.import_id,
                                   farm_id=metadata.farm_id,
@@ -52,7 +66,7 @@ class ImportService:
                                   catalog=self.catalog, provider=scope)
         scope.check()
         if not response.observations:
-            raise ValueError("Import contains no usable observations")
+            raise NoUsableObservations("Import contains no usable observations")
         if artifact.get("needs_review"):
             response = replace(response, needs_review=True,
                                review_reasons=(*response.review_reasons,
