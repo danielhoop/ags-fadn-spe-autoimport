@@ -1282,17 +1282,17 @@ def _apply_observation_sign_rules(
                          "source_feature": source_feature, "target_feature": target_feature,
                          "source_mapping_ref": source_ref, "target_mapping_ref": target_ref,
                          "source_amount": str(observation.normalized_amount),
-                         "target_amount": str(-observation.normalized_amount)},
+                         "target_amount": str(observation.normalized_amount.copy_negate())},
             ))
         updated_refs = tuple(dict.fromkeys(replacements))
         if observation.mapping_method is MappingMethod.APPROXIMATE:
             candidates = tuple(dict.fromkeys((*observation.candidate_entry_refs, *updated_refs)))
             output.append(replace(observation, mapping_entry_refs=updated_refs,
-                                  normalized_amount=-observation.normalized_amount,
+                                  normalized_amount=observation.normalized_amount.copy_negate(),
                                   proposed_entry_ref=updated_refs[0], candidate_entry_refs=candidates))
         else:
             output.append(replace(observation, mapping_entry_refs=updated_refs,
-                                  normalized_amount=-observation.normalized_amount))
+                                  normalized_amount=observation.normalized_amount.copy_negate()))
     return tuple(output), tuple(diagnostics)
 
 
