@@ -4,6 +4,8 @@ The proposed OpenAPI 3.1 contract is [saimo-openapi.json](saimo-openapi.json). T
 
 `POST /v1/imports` accepts one multipart request per farm and financial year. `metadata` is exactly one application/json part. `documents` is one or more file parts with the same field name. Each file must have a nonempty, unique filename; `document_order` lists those filenames exactly once each, in processing order. Match names case-sensitively, independently of multipart arrival order; reject missing, extra, or duplicate names and duplicate metadata parts with 400. Filenames are identifiers only, never filesystem paths. Validate both declared media type and content; accept application/pdf, image/png and image/jpeg only. Reject mismatches with 415.
 
+Multi-page PDFs are accepted. Pages within each PDF are processed in their original order.
+
 Example (PowerShell curl.exe):
 
 ```powershell
@@ -15,6 +17,8 @@ Limits are deployment configuration, with initial defaults: maximum 10 documents
 A 200 response contains `feature_level` and `observation_level` arrays. Feature entries have `feature`, numeric `value`, and a `source` array with `row`, `col` and decimal-string `amount`. Source amounts are normalized after the one mapping sign-rule step. Clean contributions sum by feature alone; if any contribution needs review, all contributions for that feature stay separate, with individual flags retained. Group-level overlap risks also prevent summation. Unmapped observations go in `observation_level` with `needs_review: true`; unreadable values remain null with `raw_amount` in the source. Numeric values require decimal-aware parsing; use `ImportResult.to_client_json()` for exact JSON number serialization. The internal `to_dict()` remains a diagnostic intermediate with observation references and no feature totals. `ImportService.run_client()` exposes the client payload as a Decimal-bearing dictionary.
 
 Review-required results are successful 200 responses. Errors use the Error schema: 400 malformed input, 413 limits, 415 media type, 422 unprocessable input/no usable observations, 500 conversion/internal failure, 502 provider failure, 503 saturation and 504 deadline. This milestone defines the contract and Python transformation; it does not implement the HTTP server.
+
+If an unavailable amount has no original source text at all, the client transformation raises a conversion error instead of inventing text or returning a successful result. An empty original string remains a valid retained source string.
 
 There is no exactly-once guarantee or idempotency mechanism. A disconnect or client/proxy timeout leaves the outcome unknown, and the service may continue processing. Clients should record their import ID and reconcile downstream effects before retrying; a retry may run the import again and incur provider costs. Do not automatically apply results twice. Retry 503 after `Retry-After`; retry transient 502/504 or network failures only with bounded backoff and reconciliation. Correct the request before retrying 400, 413, 415 or 422. No result lookup endpoint is specified.
 

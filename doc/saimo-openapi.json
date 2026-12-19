@@ -9,7 +9,7 @@
     "/v1/imports": {
       "post": {
         "operationId": "importDocuments",
-        "description": "One farm and financial year. See saimo-http-contract.md for ordering, limits and retry semantics. In each observation source reference, document_id is doc-N, where N is the one-based position in metadata.document_order (decimal, no leading zeros). The HTTP adapter translates internal document IDs to this public ID.",
+        "description": "One farm and financial year. Multi-page PDFs are accepted. Pages within each PDF are processed in their original order. See saimo-http-contract.md for ordering, limits and retry semantics. In each observation source reference, document_id is doc-N, where N is the one-based position in metadata.document_order (decimal, no leading zeros). The HTTP adapter translates internal document IDs to this public ID.",
         "requestBody": {
           "required": true,
           "content": {
@@ -339,12 +339,25 @@
                         "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
                       },
                       "raw_amount": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       }
-                    }
+                    },
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "amount": {
+                              "type": "null"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "raw_amount"
+                          ]
+                        }
+                      }
+                    ]
                   }
                 },
                 "needs_review": {
@@ -354,7 +367,59 @@
                   "type": "string",
                   "minLength": 1
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "value": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "needs_review"
+                    ],
+                    "properties": {
+                      "source": {
+                        "items": {
+                          "properties": {
+                            "amount": {
+                              "type": "null"
+                            }
+                          },
+                          "required": [
+                            "raw_amount"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "source": {
+                        "items": {
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           },
           "observation_level": {
@@ -403,18 +468,83 @@
                         "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
                       },
                       "raw_amount": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": "string"
                       }
-                    }
+                    },
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "amount": {
+                              "type": "null"
+                            }
+                          }
+                        },
+                        "then": {
+                          "required": [
+                            "raw_amount"
+                          ]
+                        }
+                      }
+                    ]
                   }
                 },
                 "needs_review": {
                   "const": true
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "value": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "needs_review"
+                    ],
+                    "properties": {
+                      "source": {
+                        "items": {
+                          "properties": {
+                            "amount": {
+                              "type": "null"
+                            }
+                          },
+                          "required": [
+                            "raw_amount"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "source": {
+                        "items": {
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           }
         }

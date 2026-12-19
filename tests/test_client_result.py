@@ -59,14 +59,33 @@ class ClientResultTests(AggregationTests):
         catalog.validate_import_result(result)
         self.assertEqual(result.to_client_dict()['feature_level'][0]['value'], Decimal('11'))
 
+    def test_cross_period_total_is_not_reduced(self):
+        from pathlib import Path
+        from spe_autoimport.contracts import ColumnRole, RowKind
+        from spe_autoimport.mapping import MappingCatalog
+        path = Path(self.temp.name) / 'overlap.json'
+        path.write_text(json.dumps({'accounts': [{'acc_nr': '1000', 'feature_nr': 'F'},
+            {'acc_nr': '1001', 'feature_nr': 'F', 'type': 'previous'}], 'approximate': []}))
+        catalog = MappingCatalog.load(path)
+        total = replace(self.obs('b', '1001'), column_role=ColumnRole.PREVIOUS, row_kind=RowKind.TOTAL)
+        entries = self.run_aggregation(self.obs(), total, catalog=catalog).to_client_dict()['feature_level']
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(all(entry.get('needs_review') for entry in entries))
+
     def test_unmapped_and_missing_values_and_decimal_json(self):
         result = self.run_aggregation(self.obs(amount='0.10'), self.obs('b', '1001', '0.20'),
-                                      self.obs('unknown', '9999', None))
+                                      replace(self.obs('unknown', '9999', None), raw_amount='?', needs_review=True,
+                                              review_reasons=('Unreadable amount',)))
         payload = json.loads(result.to_client_json(), parse_float=Decimal)
         self.assertEqual(payload['feature_level'][0]['value'], Decimal('0.30'))
         self.assertIsNone(payload['observation_level'][0]['value'])
         self.assertTrue(payload['observation_level'][0]['needs_review'])
         self.assertIn('raw_amount', payload['observation_level'][0]['source'][0])
+
+    def test_missing_original_amount_cannot_be_serialized_as_unreadable_text(self):
+        result = self.run_aggregation(self.obs('unknown', '9999', None))
+        with self.assertRaisesRegex(ValueError, 'no original text'):
+            result.to_client_dict()
 
     def test_reduction_never_applies_sign_rules(self):
         with patch('spe_autoimport.extraction._apply_observation_sign_rules', side_effect=AssertionError('second application')):

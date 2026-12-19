@@ -54,12 +54,25 @@
                   "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
                 },
                 "raw_amount": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": "string"
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "amount": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "raw_amount"
+                    ]
+                  }
+                }
+              ]
             }
           },
           "needs_review": {
@@ -69,7 +82,59 @@
             "type": "string",
             "minLength": 1
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "value": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "needs_review"
+              ],
+              "properties": {
+                "source": {
+                  "items": {
+                    "properties": {
+                      "amount": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "raw_amount"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source": {
+                  "items": {
+                    "properties": {
+                      "amount": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "observation_level": {
@@ -118,18 +183,83 @@
                   "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
                 },
                 "raw_amount": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": "string"
                 }
-              }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "amount": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "raw_amount"
+                    ]
+                  }
+                }
+              ]
             }
           },
           "needs_review": {
             "const": true
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "value": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "needs_review"
+              ],
+              "properties": {
+                "source": {
+                  "items": {
+                    "properties": {
+                      "amount": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "raw_amount"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source": {
+                  "items": {
+                    "properties": {
+                      "amount": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   }

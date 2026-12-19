@@ -69,7 +69,8 @@ class AggregationTests(unittest.TestCase):
         self.assertEqual(result.to_client_dict()["feature_level"][0]["value"], Decimal("123456789012345678901234567890.01"))
 
     def test_missing_is_not_zero_or_partial_sum(self):
-        for items in [(self.obs(amount=None),), (self.obs(), self.obs("b", "1001", None))]:
+        for items in [(replace(self.obs(amount=None), raw_amount=""),),
+                      (self.obs(), replace(self.obs("b", "1001", None), raw_amount=""))]:
             result = self.run_aggregation(*items)
             self.assertTrue(all(f.get("needs_review") for f in result.to_client_dict()["feature_level"]))
             self.assertTrue(result.needs_review)

@@ -4,6 +4,7 @@ from decimal import Decimal
 import json
 
 from spe_autoimport.aggregation import _exact_sum
+from spe_autoimport.contracts import RowKind
 
 
 def client_result(result):
@@ -19,6 +20,8 @@ def client_result(result):
             groups[feature.feature_nr][ident] = observations[ident]
 
     def source(item):
+        if item.normalized_amount is None and item.raw_amount is None:
+            raise ValueError("Unavailable amount has no original text")
         value = {"row": item.raw_label, "col": item.column_header,
                  "amount": format(item.normalized_amount, "f") if item.normalized_amount is not None else None}
         if item.normalized_amount is None:
@@ -30,6 +33,14 @@ def client_result(result):
     for feature, items_by_id in sorted(groups.items()):
         items = list(items_by_id.values())
         mapped.update(items_by_id)
+        keys = [("account", item.account_nr) if item.account_nr else
+                ("label", item.raw_label.strip().casefold(), item.section_heading) for item in items]
+        cells = [ref.cell_id for item in items for ref in item.source_refs if ref.cell_id]
+        if (len(set(keys)) != len(keys) or len(set(cells)) != len(cells)
+                or (len(items) > 1 and (
+                    any(item.row_kind in {RowKind.TOTAL, RowKind.SUBTOTAL, RowKind.UNKNOWN} for item in items)
+                    or (any(item.account_nr for item in items) and any(not item.account_nr for item in items))))):
+            group_review.add(feature)
         review = feature in group_review or any(item.needs_review or item.normalized_amount is None
                                                 or item.suspected_overlap_ids for item in items)
         if review:
