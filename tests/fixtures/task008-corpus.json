@@ -1,0 +1,10 @@
+{
+  "scope": "Selected account 1000 only; not whole-statement ground truth. Structured replay uses synthetic cells transcribed from source text; page layout requires visual review.",
+  "cases": [
+    {"pdf": "Agro-Office.pdf", "page": 2, "year": 2018, "headers": ["", "Abschluss 31.12.2018", "Abschluss 31.12.2017"], "row": ["1000 Kasse", "2'735.25", "2'006.85"], "current": "2735.25", "previous": "2006.85"},
+    {"pdf": "Pinus.pdf", "page": 1, "year": 2019, "headers": ["", "Berichtsjahr 2019", "Vorjahr 2018"], "row": ["1000 Kasse", "2'558.95", "1'996.25"], "current": "2558.95", "previous": "1996.25"},
+    {"pdf": "Lerch_Treuhand_Agro_Office.pdf", "page": 2, "year": 2007, "headers": ["", "Eröffnung 01.01.2007", "Abschluss 31.12.2007", "Veränderung"], "row": ["1000 Kasse", "1'605.50", "6'738.25", "5'132.75"], "current": "6738.25", "previous": "1605.50"}
+  ],
+  "account": "1000",
+  "features": {"current": "P410_1100_21000", "previous": "P410_1020_21000"}
+}

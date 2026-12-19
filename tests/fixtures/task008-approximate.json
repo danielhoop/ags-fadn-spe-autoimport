@@ -1,0 +1,214 @@
+{
+  "kind": "explicitly synthetic semantic oracle; fake responses test contracts only",
+  "cases": [
+    {
+      "id": "category-0-exact",
+      "label": "Investitionen: Wertschriften, Geldanlagen",
+      "feature": "P410_1041_31000",
+      "entry_ref": "/approximate/0",
+      "candidates": [
+        "P410_1041_31000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-0-exact; no real PDF claim"
+    },
+    {
+      "id": "category-0-paraphrase",
+      "label": "Kauf von Wertpapieren und Finanzanlagen",
+      "feature": "P410_1041_31000",
+      "entry_ref": "/approximate/0",
+      "candidates": [
+        "P410_1041_31000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-0-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-1-exact",
+      "label": "Investitionen: Mobile Sachanlagen",
+      "feature": "P410_1041_33000",
+      "entry_ref": "/approximate/1",
+      "candidates": [
+        "P410_1041_33000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-1-exact; no real PDF claim"
+    },
+    {
+      "id": "category-1-paraphrase",
+      "label": "Anschaffung von Maschinen und Fahrzeugen",
+      "feature": "P410_1041_33000",
+      "entry_ref": "/approximate/1",
+      "candidates": [
+        "P410_1041_33000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-1-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-2-exact",
+      "label": "Investitionen: Immobile Sachanlagen",
+      "feature": "P410_1041_36000",
+      "entry_ref": "/approximate/2",
+      "candidates": [
+        "P410_1041_36000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-2-exact; no real PDF claim"
+    },
+    {
+      "id": "category-2-paraphrase",
+      "label": "Erwerb von Gebäuden und Grundstücken",
+      "feature": "P410_1041_36000",
+      "entry_ref": "/approximate/2",
+      "candidates": [
+        "P410_1041_36000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-2-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-3-exact",
+      "label": "Investitionen: Immaterielle Anlagen, Aktivierter Aufwand",
+      "feature": "P410_1041_38000",
+      "entry_ref": "/approximate/3",
+      "candidates": [
+        "P410_1041_38000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-3-exact; no real PDF claim"
+    },
+    {
+      "id": "category-3-paraphrase",
+      "label": "Erwerb von Patenten und aktivierten Entwicklungskosten",
+      "feature": "P410_1041_38000",
+      "entry_ref": "/approximate/3",
+      "candidates": [
+        "P410_1041_38000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-3-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-4-exact",
+      "label": "Desinvestitionen: Wertschriften, Geldanlagen",
+      "feature": "P410_1081_31000",
+      "entry_ref": "/approximate/4",
+      "candidates": [
+        "P410_1081_31000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-4-exact; no real PDF claim"
+    },
+    {
+      "id": "category-4-paraphrase",
+      "label": "Verkauf von Wertpapieren und Finanzanlagen",
+      "feature": "P410_1081_31000",
+      "entry_ref": "/approximate/4",
+      "candidates": [
+        "P410_1081_31000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-4-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-5-exact",
+      "label": "Desinvestitionen: Mobile Sachanlagen",
+      "feature": "P410_1081_33000",
+      "entry_ref": "/approximate/5",
+      "candidates": [
+        "P410_1081_33000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-5-exact; no real PDF claim"
+    },
+    {
+      "id": "category-5-paraphrase",
+      "label": "Veräusserung von Maschinen und Fahrzeugen",
+      "feature": "P410_1081_33000",
+      "entry_ref": "/approximate/5",
+      "candidates": [
+        "P410_1081_33000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-5-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-6-exact",
+      "label": "Desinvestitionen: Immobile Sachanlagen",
+      "feature": "P410_1081_36000",
+      "entry_ref": "/approximate/6",
+      "candidates": [
+        "P410_1081_36000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-6-exact; no real PDF claim"
+    },
+    {
+      "id": "category-6-paraphrase",
+      "label": "Verkauf von Gebäuden und Grundstücken",
+      "feature": "P410_1081_36000",
+      "entry_ref": "/approximate/6",
+      "candidates": [
+        "P410_1081_36000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-6-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "category-7-exact",
+      "label": "Desinvestitionen: Immaterielle Anlagen, Aktivierter Aufwand",
+      "feature": "P410_1081_38000",
+      "entry_ref": "/approximate/7",
+      "candidates": [
+        "P410_1081_38000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-7-exact; no real PDF claim"
+    },
+    {
+      "id": "category-7-paraphrase",
+      "label": "Veräusserung von Patenten und aktivierten Entwicklungskosten",
+      "feature": "P410_1081_38000",
+      "entry_ref": "/approximate/7",
+      "candidates": [
+        "P410_1081_38000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic structured Docling row category-7-paraphrase; no real PDF claim"
+    },
+    {
+      "id": "no-match",
+      "label": "Wetter am Bilanzstichtag",
+      "feature": null,
+      "entry_ref": null,
+      "candidates": [],
+      "amount": "125.50",
+      "evidence": "synthetic negative structured Docling row; no real PDF claim"
+    },
+    {
+      "id": "missing-context",
+      "label": "Mobile Sachanlagen",
+      "feature": null,
+      "entry_ref": null,
+      "candidates": [
+        "P410_1041_33000",
+        "P410_1081_33000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic negative structured Docling row; no real PDF claim"
+    },
+    {
+      "id": "ambiguous-assets",
+      "label": "Investitionen in Sachanlagen",
+      "feature": null,
+      "entry_ref": null,
+      "candidates": [
+        "P410_1041_33000",
+        "P410_1041_36000"
+      ],
+      "amount": "125.50",
+      "evidence": "synthetic negative structured Docling row; no real PDF claim"
+    }
+  ]
+}
