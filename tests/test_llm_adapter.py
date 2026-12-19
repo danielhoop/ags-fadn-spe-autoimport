@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
@@ -28,6 +29,7 @@ from spe_autoimport.openai_adapter import (
     OpenAIConfigurationError,
     OpenAIProvider,
     OpenAIRequestError,
+    OpenAITimeout,
     _safe_schema,
 )
 
@@ -70,7 +72,7 @@ class FakeEndpoint:
         self.incomplete_reason = incomplete_reason
         self.calls: list[dict[str, Any]] = []
 
-    def create(self, **kwargs: Any) -> FakeResponse:
+    async def create(self, **kwargs: Any) -> FakeResponse:
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
@@ -83,6 +85,9 @@ class FakeClient:
         incomplete_reason: str | None = None,
     ) -> None:
         self.responses = FakeEndpoint(response, error, status, incomplete_reason)
+
+    async def close(self) -> None:
+        pass
 
 
 class FakeAPIError(RuntimeError):
@@ -101,7 +106,7 @@ class OpenAIAdapterTests(unittest.TestCase):
             return fake_client
 
         fake_module = types.ModuleType("openai")
-        fake_module.OpenAI = fake_openai  # type: ignore[attr-defined]
+        fake_module.AsyncOpenAI = fake_openai  # type: ignore[attr-defined]
         with (
             patch.dict(
                 os.environ,
@@ -111,8 +116,8 @@ class OpenAIAdapterTests(unittest.TestCase):
             patch.dict(sys.modules, {"openai": fake_module}),
         ):
             provider = OpenAIProvider()
+            provider.complete(request("safe"))
 
-        self.assertIs(provider._client, fake_client)
         self.assertEqual(captured["api_key"], "task-specific-test-key")
         self.assertEqual(captured["max_retries"], 0)
 
@@ -282,6 +287,132 @@ class OpenAIAdapterTests(unittest.TestCase):
         self.assertNotIn(source, str(caught.exception))
         self.assertIn("output token limit", str(caught.exception))
         self.assertIn("fewer rows per request", str(caught.exception))
+
+    def test_pending_request_cancellation_keeps_slot_until_cleanup(self) -> None:
+        entered = threading.Event()
+        cleaning = threading.Event()
+        finish_cleanup = threading.Event()
+        closed = threading.Event()
+        cancelled = threading.Event()
+        errors = []
+
+        class PendingClient:
+            def __init__(self):
+                self.responses = self
+
+            async def create(self, **kwargs):
+                entered.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    cleaning.set()
+                    while not finish_cleanup.is_set():
+                        await asyncio.sleep(0.005)
+
+            async def close(self):
+                closed.set()
+
+        provider = OpenAIProvider(OpenAIAdapterConfig(max_concurrency=1), client=FakeClient())
+        provider._client_factory = PendingClient
+
+        def call():
+            try:
+                provider.complete(request("safe"), cancellation_event=cancelled)
+            except Exception as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=call)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            cancelled.set()
+            self.assertTrue(cleaning.wait(2))
+            self.assertTrue(worker.is_alive())
+            self.assertFalse(provider._slots.acquire(blocking=False))
+            # A queued request must time out without starting another API call.
+            with self.assertRaises(OpenAITimeout):
+                provider.complete(request("queued"), timeout_seconds=0.05)
+        finally:
+            finish_cleanup.set()
+            cancelled.set()
+            worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(closed.is_set())
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], OpenAICancelled)
+        provider._client_factory = None
+        provider._client = FakeClient({"ok": True, "echo": "reused"})
+        self.assertEqual(provider.complete(request("safe")).data["echo"], "reused")
+
+    def test_sdk_pending_http_response_is_cancelled_and_transport_closed(self) -> None:
+        import httpx
+        from openai import AsyncOpenAI
+
+        entered = threading.Event()
+        stopped = threading.Event()
+        closed = threading.Event()
+        cancelled = threading.Event()
+        errors = []
+
+        class PendingTransport(httpx.AsyncBaseTransport):
+            async def handle_async_request(self, request):
+                entered.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+            async def aclose(self):
+                closed.set()
+
+        provider = OpenAIProvider(client=FakeClient())
+        provider._client_factory = lambda: AsyncOpenAI(
+            api_key="synthetic-test-key", max_retries=0,
+            http_client=httpx.AsyncClient(transport=PendingTransport()),
+        )
+
+        def call():
+            try:
+                provider.complete(request("safe"), cancellation_event=cancelled)
+            except Exception as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=call)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(3))
+        finally:
+            cancelled.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(stopped.is_set())
+        self.assertTrue(closed.is_set())
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], OpenAICancelled)
+
+    def test_pending_request_deadline_cancels_task_and_closes_client(self) -> None:
+        stopped = threading.Event()
+        closed = threading.Event()
+
+        class PendingClient:
+            def __init__(self):
+                self.responses = self
+
+            async def create(self, **kwargs):
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+            async def close(self):
+                closed.set()
+
+        provider = OpenAIProvider(client=FakeClient())
+        provider._client_factory = PendingClient
+        with self.assertRaises(OpenAITimeout):
+            provider.complete(request("safe"), timeout_seconds=0.05)
+        self.assertTrue(stopped.is_set())
+        self.assertTrue(closed.is_set())
 
     def test_cancelled_request_does_not_reach_api(self) -> None:
         client = FakeClient({"ok": True, "echo": "safe"})

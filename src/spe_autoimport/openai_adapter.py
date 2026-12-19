@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import math
@@ -9,6 +10,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Mapping
 
 import jsonschema
@@ -65,7 +67,7 @@ class OpenAITimeout(OpenAIAdapterError):
 
 
 class OpenAICancelled(OpenAIAdapterError):
-    """The caller cancelled an OpenAI request before or after its API call."""
+    """The caller cancelled an OpenAI request, including while awaiting the API."""
 
 
 class OpenAIRequestError(OpenAIAdapterError):
@@ -202,6 +204,7 @@ class OpenAIProvider(StructuredResponsePort):
         client: Any | None = None,
     ) -> None:
         self.config = config or OpenAIAdapterConfig()
+        self._client_factory = None
         if client is None:
             api_key = os.environ.get("API_KEY_SPE")
             if not isinstance(api_key, str) or not api_key:
@@ -213,19 +216,67 @@ class OpenAIProvider(StructuredResponsePort):
                     "API_KEY_SPE must contain one API key without whitespace or control characters."
                 )
             try:
-                from openai import OpenAI
+                from openai import AsyncOpenAI
             except ImportError:
                 raise OpenAIConfigurationError(
                     "The OpenAI Python SDK is missing. Run the project setup script to install dependencies."
                 ) from None
             try:
-                client = OpenAI(api_key=api_key, max_retries=0, timeout=self.config.timeout_seconds)
+                self._client_factory = partial(
+                    AsyncOpenAI, api_key=api_key, max_retries=0,
+                    timeout=self.config.timeout_seconds,
+                )
             except Exception:
                 raise OpenAIConfigurationError(
                     "Could not initialize the OpenAI client; verify API_KEY_SPE is a valid single-line key."
                 ) from None
         self._client = client
         self._slots = threading.BoundedSemaphore(self.config.max_concurrency)
+
+    def _invoke(self, event: Any, deadline: float, **payload: Any) -> Any:
+        """Join the request runner before releasing capacity, including cleanup.
+
+        A private loop supports synchronous callers even inside an existing event
+        loop. Injected async clients are borrowed; production clients are owned
+        per request so transports never cross event loops or concurrent requests.
+        """
+        async def run() -> Any:
+            client = self._client_factory() if self._client_factory else self._client
+            task = None
+            try:
+                task = asyncio.create_task(client.responses.create(**payload))
+                while True:
+                    if self._cancelled(event):
+                        raise OpenAICancelled("OpenAI request was cancelled")
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise OpenAITimeout("OpenAI request exceeded its deadline")
+                    done, _ = await asyncio.wait({task}, timeout=min(0.05, remaining))
+                    if done:
+                        return task.result()
+            finally:
+                if task is not None:
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                if self._client_factory:
+                    await client.close()
+
+        result: list[Any] = []
+        errors: list[BaseException] = []
+
+        def runner() -> None:
+            try:
+                result.append(asyncio.run(run()))
+            except BaseException as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=runner, name="spe-openai-request")
+        thread.start()
+        thread.join()
+        if errors:
+            raise errors[0]
+        return result[0]
 
     @staticmethod
     def _cancelled(event: Any | None) -> bool:
@@ -275,7 +326,8 @@ class OpenAIProvider(StructuredResponsePort):
             if remaining <= 0:
                 raise OpenAITimeout(f"OpenAI request {request.request_id} exceeded {timeout:g} seconds")
             try:
-                response = self._client.responses.create(
+                response = self._invoke(
+                    cancellation_event, deadline,
                     model=self.config.model,
                     reasoning={"effort": self.config.reasoning_effort},
                     input=[
@@ -301,6 +353,8 @@ class OpenAIProvider(StructuredResponsePort):
                     store=False,
                     timeout=remaining,
                 )
+            except (OpenAICancelled, OpenAITimeout):
+                raise
             except Exception as exc:
                 status = _api_status(exc)
                 if status in {401, 403}:

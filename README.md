@@ -193,9 +193,20 @@ local validator. API errors and invalid responses are surfaced without
 including credentials, document text, or returned values.
 
 The default request timeout is 300 seconds and concurrency limit is two.
-Timeouts are applied to the API call. Cancellation is checked before submission
-and after the response; an in-flight synchronous SDK request cannot be
-interrupted independently, so it ends at its configured timeout. No Codex
+Timeouts cover capacity waits and the API call. The synchronous provider runs
+the async SDK in a joined request thread with a private event loop and client.
+Cancellation is polled at most every 50 ms while awaiting the API; cancellation
+and deadlines cancel and await the SDK task, then close the owned client before
+releasing concurrency capacity. Injected async clients remain caller-owned.
+Transport cleanup can extend return latency; no request worker is abandoned.
+The cancellation update was verified with the Python 3.13 command
+`python -m unittest tests.test_llm_adapter tests.test_task014_integration tests.test_integration_cache -v`:
+21 tests passed with refresh flags and `API_KEY_SPE` removed from the test process
+(API: live=0, cached=1). Coverage includes a pending HTTP response through the
+installed SDK, transport closure, deadline cancellation, and capacity retention
+until cleanup finishes. `git diff --check` also passed.
+Closing the local connection does not guarantee that remote generation stops
+or that API usage is refunded. No Codex
 home, Codex CLI, subprocess approval, or request temporary directory is used.
 
 Run a synthetic provider smoke check from the repository root after setting
