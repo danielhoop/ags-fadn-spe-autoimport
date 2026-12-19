@@ -2435,62 +2435,6 @@
 "type": "previous",
 "feature_nr": "P410_1020_81500",
 "feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2850",
-"acc_name_de": "Privatbezüge in bar",
-"acc_name_fr": "Consommation privée"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2851",
-"acc_name_de": "Naturalbezüge",
-"acc_name_fr": "Prélèvements en nature"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2852",
-"acc_name_de": "Privatanteile am Betriebsaufwand",
-"acc_name_fr": "Part privée aux frais de l'entreprise (ch. de personnel, logement, véhicules et administration)"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2853",
-"acc_name_de": "Mietwert Privatwohnung",
-"acc_name_fr": "Valeur locative de l'habitation privée"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2854",
-"acc_name_de": "Private Versicherungsprämien",
-"acc_name_fr": "Primes d'assurance privée"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2855",
-"acc_name_de": "Private Vorsorgebeiträge",
-"acc_name_fr": "Contributions à la prévoyance privée"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2856",
-"acc_name_de": "Private Steuern",
-"acc_name_fr": "Impôts, taxe"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
 "acc_nr": "2857",
 "acc_name_de": "Verpflegungsrechnung",
 "acc_name_fr": "Ménage"
@@ -2585,19 +2529,12 @@
 },
 {
 "type": "previous",
-"feature_nr": "P410_1020_81520",
-"feature_name_de": "Eigenkapital Gemeinschafter A: Wert per 1.1.",
-"acc_nr": "2820",
-"acc_name_de": "Nebeneinkünfte Gesellschafter A",
-"acc_name_fr": "Revenus accessoires associé A"
-},
-{
-"type": "previous",
 "feature_nr": "P410_1020_81530",
 "feature_name_de": "Eigenkapital Gemeinschafter B: Wert per 1.1.",
 "acc_nr": "2821",
 "acc_name_de": "Nebeneinkünfte Gesellschafter B",
-"acc_name_fr": "Revenus accessoires associé B"
+"acc_name_fr": "Revenus accessoires associé B",
+"active": false
 },
 {
 "type": "previous",
@@ -2605,7 +2542,8 @@
 "feature_name_de": "Eigenkapital Gemeinschafter C: Wert per 1.1.",
 "acc_nr": "2822",
 "acc_name_de": "Nebeneinkünfte Gesellschafter C",
-"acc_name_fr": "Revenus accessoires associé C"
+"acc_name_fr": "Revenus accessoires associé C",
+"active": false
 },
 {
 "type": "previous",
@@ -2613,15 +2551,8 @@
 "feature_name_de": "Eigenkapital Gemeinschafter D: Wert per 1.1.",
 "acc_nr": "2823",
 "acc_name_de": "Nebeneinkünfte Gesellschafter D",
-"acc_name_fr": "Revenus accessoires associé D"
-},
-{
-"type": "previous",
-"feature_nr": "P410_1020_81500",
-"feature_name_de": "Eigenkapital total: Wert per 1.1.",
-"acc_nr": "2824",
-"acc_name_de": "Nebeneinkünfte Gesellschafter E",
-"acc_name_fr": "Revenus accessoires associé E"
+"acc_name_fr": "Revenus accessoires associé D",
+"active": false
 },
 {
 "type": "previous",
@@ -6434,56 +6365,56 @@
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_25000",
+"feature_name_de": "Übriger Privatverbrauch: Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2850",
-"acc_name_de": "Privatbezüge in bar",
+"acc_name_de": "Privat allgemein",
 "acc_name_fr": "Consommation privée"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_21000",
+"feature_name_de": "Naturalbezüge (Steuernorm): Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2851",
 "acc_name_de": "Naturalbezüge",
 "acc_name_fr": "Prélèvements en nature"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_22000",
+"feature_name_de": "Private Kostenanteile am Betriebsaufwand: Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2852",
 "acc_name_de": "Privatanteile am Betriebsaufwand",
 "acc_name_fr": "Part privée aux frais de l'entreprise (ch. de personnel, logement, véhicules et administration)"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_23000",
+"feature_name_de": "Mietwert Privatwohnung (abzüglich Angestellten-Logis): Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2853",
 "acc_name_de": "Mietwert Privatwohnung",
 "acc_name_fr": "Valeur locative de l'habitation privée"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_25000",
+"feature_name_de": "Übriger Privatverbrauch: Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2854",
 "acc_name_de": "Private Versicherungsprämien",
 "acc_name_fr": "Primes d'assurance privée"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_25000",
+"feature_name_de": "Übriger Privatverbrauch: Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2855",
 "acc_name_de": "Private Vorsorgebeiträge",
 "acc_name_fr": "Contributions à la prévoyance privée"
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_25000",
+"feature_name_de": "Übriger Privatverbrauch: Wert des erhobenen Buchhaltungsjahres in CHF",
 "acc_nr": "2856",
 "acc_name_de": "Private Steuern",
 "acc_name_fr": "Impôts, taxe"
@@ -6586,11 +6517,11 @@
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81520",
-"feature_name_de": "Eigenkapital Gemeinschafter A: Wert per 31.12.",
+"feature_nr": "P530_1120_13013",
+"feature_name_de": "Nettoeinkommen Betriebsleiter/in (ab 2025)",
 "acc_nr": "2820",
-"acc_name_de": "Nebeneinkünfte Gesellschafter A",
-"acc_name_fr": "Revenus accessoires associé A"
+"acc_name_de": "Lohneinkommen",
+"acc_name_fr": "Revenu salarial"
 },
 {
 "type": "current",
@@ -6598,7 +6529,8 @@
 "feature_name_de": "Eigenkapital Gemeinschafter B: Wert per 31.12.",
 "acc_nr": "2821",
 "acc_name_de": "Nebeneinkünfte Gesellschafter B",
-"acc_name_fr": "Revenus accessoires associé B"
+"acc_name_fr": "Revenus accessoires associé B",
+"active": false
 },
 {
 "type": "current",
@@ -6606,7 +6538,8 @@
 "feature_name_de": "Eigenkapital Gemeinschafter C: Wert per 31.12.",
 "acc_nr": "2822",
 "acc_name_de": "Nebeneinkünfte Gesellschafter C",
-"acc_name_fr": "Revenus accessoires associé C"
+"acc_name_fr": "Revenus accessoires associé C",
+"active": false
 },
 {
 "type": "current",
@@ -6614,15 +6547,16 @@
 "feature_name_de": "Eigenkapital Gemeinschafter D: Wert per 31.12.",
 "acc_nr": "2823",
 "acc_name_de": "Nebeneinkünfte Gesellschafter D",
-"acc_name_fr": "Revenus accessoires associé D"
+"acc_name_fr": "Revenus accessoires associé D",
+"active": false
 },
 {
 "type": "current",
-"feature_nr": "P410_1100_81500",
-"feature_name_de": "Eigenkapital total: Wert per 31.12.",
+"feature_nr": "P530_1120_18300",
+"feature_name_de": "Familien- und Kinderzulagen: Total (FiBu) - Wert für das erhobene Buchhaltungsjahr in CHF",
 "acc_nr": "2824",
-"acc_name_de": "Nebeneinkünfte Gesellschafter E",
-"acc_name_fr": "Revenus accessoires associé E"
+"acc_name_de": "Familien- und Kinderzulagen",
+"acc_name_fr": "Allocations familiales et pour enfants"
 },
 {
 "type": "current",
@@ -9329,14 +9263,17 @@
 "approximate": [
 {
 "text": "Investitionen: Wertschriften, Geldanlagen",
+"aliases": ["Investitionen in Finanzanlagen"],
 "feature_nr": "P410_1041_31000"
 },
 {
 "text": "Investitionen: Mobile Sachanlagen",
+"aliases": ["Investitionen in mobilen Sachanlagen"],
 "feature_nr": "P410_1041_33000"
 },
 {
 "text": "Investitionen: Immobile Sachanlagen",
+"aliases": ["Investitionen in immobilen Sachanlagen"],
 "feature_nr": "P410_1041_36000"
 },
 {
@@ -9360,16 +9297,39 @@
 "feature_nr": "P410_1081_38000"
 },
 {
-"text": "Finanzierungstätigkeit: Finanzierung: Zusätzliches Fremdkapital",
+"text": "Zusätzliches Fremdkapital",
+"aliases": ["Aufnahme von anderen langfristigen Verbindlichkeiten"],
 "feature_nr": "P410_1042_65100"
 },
 {
-"text": "Finanzierungstätigkeit: Finanzierung: Einlagen aus dem Privatvermögen",
-"feature_nr": "P410_1042_65100"
+"text": "Einlagen aus dem Privatvermögen",
+"aliases": ["Einzahlungen aus dem Privatvermögen"],
+"feature_nr": "P410_1100_82110"
 },
 {
-"text": "Finanzierungstätigkeit: Definanzierung: Tilgung Fremdkapital",
+"text": "Auszahlungen ins Privatvermögen",
+"feature_nr": "P410_1100_82510"
+},
+{
+"text": "Tilgung Fremdkapital",
+"aliases": ["Rückzahlungen von anderen langfristigen Verbindlichkeiten"],
 "feature_nr": "P410_1082_65100"
+},
+
+{
+"text": "Privatverbrauch",
+"feature_nr": "P100_1100_62000"
+},
+{
+"text": "Privates Nebeneinkommen",
+"feature_nr": "P450_1110_31000"
+}
+],
+"sign_rules": [
+{
+"source_feature_segment": "P410_1041_",
+"when": "negative",
+"target_feature_segment": "P410_1081_"
 }
 ]
 }
