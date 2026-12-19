@@ -18,6 +18,7 @@ from spe_autoimport.contracts import (
     ExtractionResponse,
     ImportResult,
     MappingIdentity,
+    MappingMethod,
     ReviewDiagnostic,
 )
 
@@ -507,6 +508,7 @@ class MappingCatalog:
         self.validate_feature_universe(feature.feature_nr for feature in result.features)
         account_refs = {entry.entry_ref: entry for entry in self.accounts if entry.active}
         approximate_refs = {entry.entry_ref: entry for entry in self.approximate if entry.active}
+        observations = {item.observation_id: item for item in result.observations}
         for feature in result.features:
             for reference in feature.mapping_entry_refs:
                 account_entry = account_refs.get(reference)
@@ -518,6 +520,16 @@ class MappingCatalog:
                     raise MappingReferenceError(
                         f"Feature {feature.feature_nr}/{feature.type.value} conflicts with mapping ref {reference}"
                     )
+            for ident in feature.observation_ids:
+                observation = observations[ident]
+                refs = observation.mapping_entry_refs
+                if not refs and observation.mapping_method is MappingMethod.ACCOUNT:
+                    refs = tuple(entry.entry_ref for entry in self.lookup_account(
+                        observation.account_nr, observation.column_role.value).entries)
+                elif not refs and observation.mapping_method is MappingMethod.APPROXIMATE and observation.proposed_entry_ref:
+                    refs = (observation.proposed_entry_ref,)
+                if observation.column_role != feature.type or not set(refs).intersection(feature.mapping_entry_refs):
+                    raise MappingReferenceError(f"Feature {feature.feature_nr} conflicts with observation {ident}")
         self.validate_extraction_response(
             ExtractionResponse(
                 mapping_version=result.mapping.version,

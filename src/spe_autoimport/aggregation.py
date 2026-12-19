@@ -1,8 +1,7 @@
-"""Deterministic, conservative aggregation of classified cell observations.
+"""Build validated feature references and review risks without summing values.
 
-Compact rows are deliberately not an input: they are another view of these
-observations. A null feature amount means its complete value is unresolved,
-never a partial sum. Original observations retain all contribution evidence.
+Amounts remain on observations. The client transformation performs the final
+feature-only reduction after mapping and sign-rule processing are complete.
 """
 
 from collections import defaultdict
@@ -14,7 +13,6 @@ from spe_autoimport.contracts import (
     ColumnRole, ExtractionResponse, FeatureResult, ImportResult, MappingMethod,
     ReviewDiagnostic, RowKind,
 )
-from spe_autoimport.extraction import _apply_observation_sign_rules
 from spe_autoimport.mapping import MappingCatalog, MappingReferenceError
 
 
@@ -45,22 +43,7 @@ def aggregate_observations(
         if item.mapping_method is MappingMethod.ACCOUNT and not item.mapping_entry_refs
         and item.column_role in {ColumnRole.CURRENT, ColumnRole.PREVIOUS} else item
         for item in response.observations)
-    observations_list = []
-    sign_diagnostics_list = []
-    for item in selected:
-        eligible = [ref for ref in item.candidate_entry_refs
-                    if catalog.validate_approximate_candidate(
-                        ref, role=item.column_role, account_nr=item.account_nr,
-                        mapping_version=response.mapping_version).eligible]
-        # Do not transform an ambiguous proposal into an apparently confident
-        # destination. Retain the original evidence for review.
-        if item.mapping_method is MappingMethod.APPROXIMATE and len(eligible) > 1:
-            observations_list.append(item)
-            continue
-        transformed, found = _apply_observation_sign_rules((item,), catalog)
-        observations_list.extend(transformed)
-        sign_diagnostics_list.extend(found)
-    observations, sign_diagnostics = tuple(observations_list), tuple(sign_diagnostics_list)
+    observations, sign_diagnostics = selected, ()
     entries = {entry.entry_ref: entry for entry in (*catalog.accounts, *catalog.approximate)
                if entry.active}
     groups = defaultdict(list)
@@ -146,7 +129,6 @@ def aggregate_observations(
             issue("aggregation_requires_review", " ".join(problems), items)
         features.append(FeatureResult(
             feature_nr=feature, type=role,
-            amount=None if problems else _exact_sum([item.normalized_amount for item in items]),
             observation_ids=tuple(dict.fromkeys(item.observation_id for item in items)),
             mapping_entry_refs=tuple(dict.fromkeys(ref for _, refs in contributions for ref in refs)),
             needs_review=bool(problems), review_reasons=tuple(problems),

@@ -13,6 +13,9 @@ from spe_autoimport.mapping import MappingCatalog
 
 
 class ImportService:
+    def run_client(self, request, *, cancellation_event=None):
+        return self.run(request, cancellation_event=cancellation_event).to_client_dict()
+
     def __init__(self, converter, provider, *, catalog=None, max_attempts=3,
                  timeout_seconds=600):
         self.converter = converter

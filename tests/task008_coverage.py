@@ -28,7 +28,7 @@ def reviewed_pinus_case(provider):
     return {'source': 'Pinus.pdf page 8, investment Mobile Sachanlagen; synthetic reconstruction',
             'extraction_exact': any(d.details.get('source_amount') == '-53000.00' for d in rules),
             'approximate_route_exact': any(d.details.get('source_feature') == fixture['semantic_feature'] for d in rules),
-            'selected_features_exact': {f.feature_nr: str(f.amount) for f in result.features} == fixture['expected_after_configured_sign_rule'],
+            'selected_features_exact': {f["feature"]: str(f["value"]) for f in result.to_client_dict()["feature_level"]} == fixture['expected_after_configured_sign_rule'],
             'needs_review': result.needs_review, 'prompt_version': 'approximate-matching/v2'}
 
 
@@ -63,7 +63,7 @@ def approximate_case(case, provider=None):
     extracted = len(observations) == 1 and str(observations[0].normalized_amount) == case['amount']
     if case['feature']:
         mapped = len(observations) == 1 and observations[0].mapping_entry_refs == (case['entry_ref'],)
-        final = [(f.feature_nr, str(f.amount)) for f in result.features] == [(case['feature'], case['amount'])]
+        final = [(f["feature"], str(f["value"])) for f in result.to_client_dict()["feature_level"]] == [(case['feature'], case['amount'])]
     else:
         mapped = bool(observations) and all(not o.mapping_entry_refs and o.needs_review for o in observations)
         final = not result.features and result.needs_review

@@ -712,7 +712,6 @@ class CompactTable:
 class FeatureResult:
     feature_nr: str
     type: ColumnRole
-    amount: Decimal | str | None
     observation_ids: tuple[str, ...]
     mapping_entry_refs: tuple[str, ...]
     needs_review: bool = False
@@ -727,14 +726,8 @@ class FeatureResult:
                 raise ContractValidationError("feature result type must be current or previous") from exc
         if self.type not in {ColumnRole.CURRENT, ColumnRole.PREVIOUS}:
             raise ContractValidationError("feature result type must be current or previous")
-        if self.amount is not None:
-            object.__setattr__(self, "amount", parse_decimal(self.amount))
         object.__setattr__(self, "observation_ids", _ids(self.observation_ids, "observation_ids"))
         object.__setattr__(self, "mapping_entry_refs", _ids(self.mapping_entry_refs, "mapping_entry_refs"))
-        if self.amount is not None and (not self.observation_ids or not self.mapping_entry_refs):
-            raise ContractValidationError(
-                "a produced feature amount must retain observation and mapping provenance"
-            )
         reasons = _review_reasons(self.review_reasons)
         object.__setattr__(self, "review_reasons", reasons)
         _boolean(self.needs_review, "needs_review")
@@ -745,7 +738,6 @@ class FeatureResult:
         return {
             "feature_nr": self.feature_nr,
             "type": self.type.value,
-            "amount": decimal_to_json(self.amount) if self.amount is not None else None,
             "observation_ids": list(self.observation_ids),
             "mapping_entry_refs": list(self.mapping_entry_refs),
             "needs_review": self.needs_review,
@@ -892,6 +884,14 @@ class ImportResult:
     needs_review: bool
     review_reasons: tuple[str, ...] = ()
 
+    def to_client_dict(self) -> dict[str, Any]:
+        from spe_autoimport.client_result import client_result
+        return client_result(self)
+
+    def to_client_json(self) -> str:
+        from spe_autoimport.client_result import dumps_client_result
+        return dumps_client_result(self.to_client_dict())
+
     def __post_init__(self) -> None:
         _nonempty(self.import_id, "import_id")
         if not isinstance(self.mapping, MappingIdentity):
@@ -912,6 +912,8 @@ class ImportResult:
         if len(set(feature_keys)) != len(feature_keys):
             raise ContractValidationError("a result may contain only one feature result per feature/type")
         observation_ids = {item.observation_id for item in observations}
+        if len(observation_ids) != len(observations):
+            raise ContractValidationError("observation IDs must be unique")
         if any(
             source_id not in observation_ids
             for item in features

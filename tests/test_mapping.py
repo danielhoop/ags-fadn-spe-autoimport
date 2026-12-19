@@ -293,7 +293,6 @@ class AuthoritativeMappingTests(unittest.TestCase):
                 FeatureResult(
                     feature_nr,
                     period,
-                    "1.00",
                     (observation.observation_id,),
                     (entry.entry_ref,),
                 ),

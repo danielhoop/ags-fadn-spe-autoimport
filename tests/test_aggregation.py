@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from spe_autoimport.aggregation import aggregate_observations
+from spe_autoimport.extraction import _apply_observation_sign_rules
 from spe_autoimport.contracts import (
     ColumnRole, ExtractionResponse, MappingMethod, Observation, RowKind,
     SoftwareEvidence, SourceReference, ReviewDiagnostic, validate_json,
@@ -47,6 +48,8 @@ class AggregationTests(unittest.TestCase):
             column_classifications=(), observations=observations,
             needs_review=any(d.needs_review for d in diagnostics) or any(o.needs_review for o in observations),
             diagnostics=diagnostics)
+        transformed, found = _apply_observation_sign_rules(response.observations, catalog)
+        response = replace(response, observations=transformed, diagnostics=(*diagnostics, *found))
         result = aggregate_observations(response, import_id="test", catalog=catalog)
         validate_json(result.to_dict(), "final-result")
         return result
@@ -54,7 +57,7 @@ class AggregationTests(unittest.TestCase):
     def test_authoritative_periods(self):
         catalog = MappingCatalog.load_authoritative()
         result = self.run_aggregation(self.obs(), replace(self.obs("b"), column_role=ColumnRole.PREVIOUS, year=2024), catalog=catalog)
-        self.assertEqual({f.feature_nr: f.amount for f in result.features},
+        self.assertEqual({f["feature"]: f["value"] for f in result.to_client_dict()["feature_level"]},
                          {"P410_1100_21000": Decimal("1.10"), "P410_1020_21000": Decimal("1.10")})
         self.assertTrue(all(f.mapping_entry_refs and f.observation_ids for f in result.features))
 
@@ -63,25 +66,25 @@ class AggregationTests(unittest.TestCase):
             context.prec = 3
             result = self.run_aggregation(self.obs(amount="123456789012345678901234567890.12"),
                 self.obs("b", "1001", "-0.11"), self.obs("c", "1002", "0"))
-        self.assertEqual(result.features[0].amount, Decimal("123456789012345678901234567890.01"))
+        self.assertEqual(result.to_client_dict()["feature_level"][0]["value"], Decimal("123456789012345678901234567890.01"))
 
     def test_missing_is_not_zero_or_partial_sum(self):
         for items in [(self.obs(amount=None),), (self.obs(), self.obs("b", "1001", None))]:
             result = self.run_aggregation(*items)
-            self.assertIsNone(result.features[0].amount)
+            self.assertTrue(all(f.get("needs_review") for f in result.to_client_dict()["feature_level"]))
             self.assertTrue(result.needs_review)
 
     def test_repeated_accounts_equal_and_conflicting_across_pages(self):
         for amount in ("1.10", "9.99"):
             result = self.run_aggregation(self.obs(), self.obs("page2", amount=amount))
-            self.assertIsNone(result.features[0].amount)
+            self.assertTrue(all(f.get("needs_review") for f in result.to_client_dict()["feature_level"]))
             self.assertTrue(result.needs_review)
 
     def test_distinct_approximate_details_and_approximate_only_feature(self):
         a = self.approximate()
         b = replace(self.approximate("b"), raw_label="Other asset")
         result = self.run_aggregation(a, b)
-        self.assertEqual(result.features[0].amount, Decimal("2.20"))
+        self.assertEqual(result.to_client_dict()["feature_level"][0]["value"], Decimal("2.20"))
         self.assertEqual(result.observations[0].mapping_method, MappingMethod.APPROXIMATE)
         self.assertEqual(result.features[0].mapping_entry_refs, ("/approximate/0",))
 
@@ -106,13 +109,13 @@ class AggregationTests(unittest.TestCase):
                  (replace(self.obs(), suspected_overlap_ids=("other-page",)),)]
         for items in cases:
             result = self.run_aggregation(*items)
-            self.assertIsNone(result.features[0].amount)
+            self.assertTrue(all(f.get("needs_review") for f in result.to_client_dict()["feature_level"]))
             self.assertTrue(result.needs_review)
 
     def test_source_cells_cannot_be_counted_twice(self):
         a = self.obs()
         b = replace(self.obs("b", "1001"), source_refs=a.source_refs)
-        self.assertIsNone(self.run_aggregation(a, b).features[0].amount)
+        self.assertTrue(all(f.get("needs_review") for f in self.run_aggregation(a, b).to_client_dict()["feature_level"]))
 
     def test_deterministic_and_carries_diagnostics_and_raw_evidence(self):
         diagnostic = ReviewDiagnostic(code="source_warning", message="Original diagnostic")
@@ -137,7 +140,7 @@ class AggregationTests(unittest.TestCase):
         item = replace(self.obs(amount="-5.10"), mapping_entry_refs=("/accounts/0",))
         result = self.run_aggregation(item, catalog=catalog)
         self.assertEqual(result.features[0].feature_nr, "TO_1")
-        self.assertEqual(result.features[0].amount, Decimal("5.10"))
+        self.assertEqual(result.to_client_dict()["feature_level"][0]["value"], Decimal("5.10"))
         self.assertEqual(result.observations[0].raw_amount, "-5.10")
         again = self.run_aggregation(*result.observations, catalog=catalog, diagnostics=result.diagnostics)
         self.assertEqual(result.to_dict(), again.to_dict())
@@ -145,7 +148,7 @@ class AggregationTests(unittest.TestCase):
         for amount in ("0", "5.10"):
             unchanged = self.run_aggregation(replace(item, raw_amount=amount, normalized_amount=amount), catalog=catalog)
             self.assertEqual(unchanged.features[0].feature_nr, "FROM_1")
-            self.assertEqual(unchanged.features[0].amount, Decimal(amount))
+            self.assertEqual(unchanged.to_client_dict()["feature_level"][0]["value"], Decimal(amount))
 
     def test_ambiguous_negative_approximate_is_not_transformed_or_counted(self):
         path = Path(self.temp.name) / "ambiguous-sign.json"

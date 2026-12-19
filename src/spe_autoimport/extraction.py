@@ -1100,7 +1100,8 @@ def _compact_semantic_observations(
                 labels.append(label)
     mapping = [{"feature": feature, "names": names} for feature, names in grouped.items()]
     observations: list[Observation] = []
-    required_features = {entry.feature_nr for entry in catalog.approximate if entry.active and entry.mapping_type == "current"}
+    required_features = {entry.feature_nr for entry in catalog.approximate
+                         if entry.active and entry.mapping_type == "current"}
     captured_features: set[str] = set()
     skipped_rows = 0
     columns = {column.column_id: column for table in tables for column in table.columns}
@@ -1202,17 +1203,16 @@ def _compact_semantic_observations(
                 eligible = [entry for entry in catalog.approximate if entry.active and entry.feature_nr == feature and entry.mapping_type == role.value]
                 if feature and eligible and role in {ColumnRole.CURRENT, ColumnRole.PREVIOUS} and match["reason"].strip():
                     selected = eligible[0].entry_ref
-                    if amount is not None and not table.needs_review and not classification.needs_review:
-                        effective_feature, sign_rule = catalog.apply_sign_rule(feature, amount)
-                        target_entries = catalog.approximate_entries_for_feature(effective_feature)
-                        if sign_rule is None or any(entry.mapping_type == role.value for entry in target_entries):
-                            captured_features.add(effective_feature)
                 else:
                     reasons.append("No unique eligible approximate mapping was established for this value.")
                 if amount is None:
                     reasons.append("The source amount could not be normalized unambiguously.")
                 if table.needs_review or (classification and classification.needs_review):
                     reasons.append("The source table or column requires review.")
+                if selected and not reasons and len(candidates) == 1:
+                    # Track the matched source feature. Sign routing is performed
+                    # later, once, and must not change matching completion.
+                    captured_features.add(feature)
                 observations.append(Observation(
                     observation_id=f"python-approx:{cell.cell_id}", account_nr=None, raw_label=label,
                     section_heading=row.section_heading, column_header=col.raw_header,
@@ -1250,6 +1250,14 @@ def _apply_observation_sign_rules(
     output = []
     diagnostics = []
     for observation in observations:
+        if observation.mapping_method is MappingMethod.APPROXIMATE:
+            eligible = [ref for ref in observation.candidate_entry_refs
+                        if catalog.validate_approximate_candidate(
+                            ref, role=observation.column_role, account_nr=observation.account_nr,
+                            mapping_version=catalog.identity.version).eligible]
+            if eligible != [observation.proposed_entry_ref]:
+                output.append(observation)
+                continue
         if observation.normalized_amount is None or not observation.mapping_entry_refs:
             output.append(observation)
             continue

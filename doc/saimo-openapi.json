@@ -1,0 +1,451 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SAIMo import contract",
+    "version": "1.0.0",
+    "description": "Synchronous protected-network service; no service authentication."
+  },
+  "paths": {
+    "/v1/imports": {
+      "post": {
+        "operationId": "importDocuments",
+        "description": "One farm and financial year. See saimo-http-contract.md for ordering, limits and retry semantics. In each observation source reference, document_id is doc-N, where N is the one-based position in metadata.document_order (decimal, no leading zeros). The HTTP adapter translates internal document IDs to this public ID.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "metadata",
+                  "documents"
+                ],
+                "properties": {
+                  "metadata": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "import_id",
+                      "farm_id",
+                      "financial_year",
+                      "document_order"
+                    ],
+                    "properties": {
+                      "import_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "farm_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "financial_year": {
+                        "type": "integer",
+                        "minimum": 1900,
+                        "maximum": 2200
+                      },
+                      "document_order": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  },
+                  "documents": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "metadata": {
+                  "contentType": "application/json"
+                },
+                "documents": {
+                  "contentType": "application/pdf, image/png, image/jpeg"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Malformed multipart or metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "invalid_request",
+                  "message": "Malformed multipart or metadata"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Configured size or count exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "payload_too_large",
+                  "message": "Configured size or count exceeded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported document media type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unsupported_media_type",
+                  "message": "Unsupported document media type"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Document cannot be processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unprocessable_document",
+                  "message": "Document cannot be processed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "internal_error",
+                  "message": "Internal failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "provider_failed",
+                  "message": "Provider failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Concurrency saturated; Retry-After is seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "saturated",
+                  "message": "Concurrency saturated; Retry-After is seconds"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds before retrying."
+              }
+            }
+          },
+          "504": {
+            "description": "Processing deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "processing_timeout",
+                  "message": "Processing deadline exceeded"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Completed extraction, including review-required results.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalResult"
+                },
+                "examples": {
+                  "clean": {
+                    "value": {
+                      "feature_level": [
+                        {
+                          "feature": "a1",
+                          "value": 11,
+                          "source": [
+                            {
+                              "row": "123 Maschinen",
+                              "col": "31.12.2023",
+                              "amount": "23"
+                            },
+                            {
+                              "row": "124 Apparate",
+                              "col": "31.12.2023",
+                              "amount": "-12"
+                            }
+                          ]
+                        }
+                      ],
+                      "observation_level": []
+                    }
+                  },
+                  "needs_review": {
+                    "value": {
+                      "feature_level": [
+                        {
+                          "feature": "b2",
+                          "value": 4.5,
+                          "source": [
+                            {
+                              "row": "345 Tierzukauf",
+                              "col": "Berichtsjahr",
+                              "amount": "4.5"
+                            }
+                          ],
+                          "needs_review": true
+                        },
+                        {
+                          "feature": "b2",
+                          "value": 1,
+                          "source": [
+                            {
+                              "row": "346 Kraftfutter",
+                              "col": "Berichtsjahr",
+                              "amount": "1"
+                            }
+                          ]
+                        }
+                      ],
+                      "observation_level": [
+                        {
+                          "value": null,
+                          "source": [
+                            {
+                              "row": "Unbekannt",
+                              "col": "Berichtsjahr",
+                              "amount": null,
+                              "raw_amount": "?"
+                            }
+                          ],
+                          "needs_review": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FinalResult": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Client import result",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature_level",
+          "observation_level"
+        ],
+        "properties": {
+          "feature_level": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "source",
+                "feature"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "row",
+                      "col",
+                      "amount"
+                    ],
+                    "properties": {
+                      "row": {
+                        "type": "string"
+                      },
+                      "col": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "amount": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+                      },
+                      "raw_amount": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "needs_review": {
+                  "const": true
+                },
+                "feature": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "observation_level": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "source",
+                "needs_review"
+              ],
+              "properties": {
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "row",
+                      "col",
+                      "amount"
+                    ],
+                    "properties": {
+                      "row": {
+                        "type": "string"
+                      },
+                      "col": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "amount": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+                      },
+                      "raw_amount": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "needs_review": {
+                  "const": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "invalid_request",
+              "unsupported_media_type",
+              "payload_too_large",
+              "unprocessable_document",
+              "processing_timeout",
+              "saturated",
+              "conversion_failed",
+              "provider_failed",
+              "internal_error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

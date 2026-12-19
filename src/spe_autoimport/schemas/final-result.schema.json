@@ -2,142 +2,627 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://saimo.example/spe-autoimport/final-result/v1",
   "title": "Validated import feature result",
-  "description": "Final import-level result. Null amounts represent missing values; zero is the string 0. All amounts are fixed point decimal strings.",
+  "description": "Intermediate mapped observations; amounts remain on observations until final client reduction.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["import_id", "mapping", "status", "software", "features", "observations", "diagnostics", "needs_review", "review_reasons"],
+  "required": [
+    "import_id",
+    "mapping",
+    "status",
+    "software",
+    "features",
+    "observations",
+    "diagnostics",
+    "needs_review",
+    "review_reasons"
+  ],
   "properties": {
-    "import_id": {"type": "string", "minLength": 1},
-    "mapping": {"$ref": "#/$defs/mappingIdentity"},
-    "status": {"enum": ["succeeded", "partial", "failed"]},
-    "software": {"$ref": "#/$defs/softwareEvidence"},
-    "features": {"type": "array", "items": {"$ref": "#/$defs/featureResult"}},
-    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
-    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
-    "needs_review": {"type": "boolean"},
-    "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+    "import_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mapping": {
+      "$ref": "#/$defs/mappingIdentity"
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "partial",
+        "failed"
+      ]
+    },
+    "software": {
+      "$ref": "#/$defs/softwareEvidence"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/featureResult"
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/observation"
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    },
+    "needs_review": {
+      "type": "boolean"
+    },
+    "review_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
   },
   "$defs": {
     "mappingIdentity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["version", "source", "accounts_count", "approximate_count"],
+      "required": [
+        "version",
+        "source",
+        "accounts_count",
+        "approximate_count"
+      ],
       "properties": {
-        "version": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "source": {"type": "string", "minLength": 1},
-        "accounts_count": {"type": "integer", "minimum": 0},
-        "approximate_count": {"type": "integer", "minimum": 0}
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accounts_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approximate_count": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "softwareEvidence": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["detected_software", "candidates", "evidence_source_ids", "needs_review", "review_reasons"],
+      "required": [
+        "detected_software",
+        "candidates",
+        "evidence_source_ids",
+        "needs_review",
+        "review_reasons"
+      ],
       "properties": {
-        "detected_software": {"type": ["string", "null"]},
-        "candidates": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "evidence_source_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "needs_review": {"type": "boolean"},
-        "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "detected_software": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "evidence_source_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       },
       "allOf": [
         {
-          "if": {"properties": {"needs_review": {"const": true}}, "required": ["needs_review"]},
-          "then": {"properties": {"review_reasons": {"minItems": 1}}}
+          "if": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              }
+            },
+            "required": [
+              "needs_review"
+            ]
+          },
+          "then": {
+            "properties": {
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
         },
         {
-          "if": {"properties": {"detected_software": {"const": null}}, "required": ["detected_software"]},
-          "then": {"properties": {"needs_review": {"const": true}, "review_reasons": {"minItems": 1}}}
+          "if": {
+            "properties": {
+              "detected_software": {
+                "const": null
+              }
+            },
+            "required": [
+              "detected_software"
+            ]
+          },
+          "then": {
+            "properties": {
+              "needs_review": {
+                "const": true
+              },
+              "review_reasons": {
+                "minItems": 1
+              }
+            }
+          }
         }
       ]
     },
     "sourceReference": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source_id", "document_id", "page_id", "table_id", "row_id", "column_id", "cell_id", "item_ref"],
+      "required": [
+        "source_id",
+        "document_id",
+        "page_id",
+        "table_id",
+        "row_id",
+        "column_id",
+        "cell_id",
+        "item_ref"
+      ],
       "properties": {
-        "source_id": {"type": "string", "minLength": 1},
-        "document_id": {"type": ["string", "null"]},
-        "page_id": {"type": ["string", "null"]},
-        "table_id": {"type": ["string", "null"]},
-        "row_id": {"type": ["string", "null"]},
-        "column_id": {"type": ["string", "null"]},
-        "cell_id": {"type": ["string", "null"]},
-        "item_ref": {"type": ["string", "null"]}
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "table_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cell_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       }
     },
     "observation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["observation_id", "account_nr", "raw_label", "section_heading", "column_header", "column_role", "year", "raw_amount", "normalized_amount", "source_refs", "mapping_method", "mapping_entry_refs", "proposed_entry_ref", "candidate_entry_refs", "match_reason", "row_kind", "needs_review", "review_reasons", "suspected_overlap_ids"],
+      "required": [
+        "observation_id",
+        "account_nr",
+        "raw_label",
+        "section_heading",
+        "column_header",
+        "column_role",
+        "year",
+        "raw_amount",
+        "normalized_amount",
+        "source_refs",
+        "mapping_method",
+        "mapping_entry_refs",
+        "proposed_entry_ref",
+        "candidate_entry_refs",
+        "match_reason",
+        "row_kind",
+        "needs_review",
+        "review_reasons",
+        "suspected_overlap_ids"
+      ],
       "properties": {
-        "observation_id": {"type": "string", "minLength": 1},
-        "account_nr": {"type": ["string", "null"]},
-        "raw_label": {"type": "string"},
-        "section_heading": {"type": ["string", "null"]},
-        "column_header": {"type": ["string", "null"]},
-        "column_role": {"enum": ["current", "previous", "other", "unknown"]},
-        "year": {"type": ["integer", "null"], "minimum": 1900, "maximum": 2200},
-        "raw_amount": {"type": ["string", "null"]},
-        "normalized_amount": {"anyOf": [{"type": "string", "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"}, {"type": "null"}]},
-        "source_refs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sourceReference"}},
-        "mapping_method": {"enum": ["account", "approximate", "unmatched"]},
-        "mapping_entry_refs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "proposed_entry_ref": {"type": ["string", "null"]},
-        "candidate_entry_refs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "match_reason": {"type": ["string", "null"]},
-        "row_kind": {"enum": ["detail", "subtotal", "total", "unknown"]},
-        "needs_review": {"type": "boolean"},
-        "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "suspected_overlap_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        "observation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "account_nr": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "raw_label": {
+          "type": "string"
+        },
+        "section_heading": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_header": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_role": {
+          "enum": [
+            "current",
+            "previous",
+            "other",
+            "unknown"
+          ]
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1900,
+          "maximum": 2200
+        },
+        "raw_amount": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "normalized_amount": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/sourceReference"
+          }
+        },
+        "mapping_method": {
+          "enum": [
+            "account",
+            "approximate",
+            "unmatched"
+          ]
+        },
+        "mapping_entry_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "proposed_entry_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "candidate_entry_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "match_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_kind": {
+          "enum": [
+            "detail",
+            "subtotal",
+            "total",
+            "unknown"
+          ]
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "suspected_overlap_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     "featureResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["feature_nr", "type", "amount", "observation_ids", "mapping_entry_refs", "needs_review", "review_reasons"],
+      "required": [
+        "feature_nr",
+        "type",
+        "observation_ids",
+        "mapping_entry_refs",
+        "needs_review",
+        "review_reasons"
+      ],
       "properties": {
-        "feature_nr": {"type": "string", "minLength": 1},
-        "type": {"enum": ["current", "previous"]},
-        "amount": {"anyOf": [{"type": "string", "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"}, {"type": "null"}]},
-        "observation_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "mapping_entry_refs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "needs_review": {"type": "boolean"},
-        "review_reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "feature_nr": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "current",
+            "previous"
+          ]
+        },
+        "observation_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mapping_entry_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     "diagnostic": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["code", "message", "severity", "source_ids", "details"],
+      "required": [
+        "code",
+        "message",
+        "severity",
+        "source_ids",
+        "details"
+      ],
       "properties": {
-        "code": {"type": "string", "minLength": 1},
-        "message": {"type": "string", "minLength": 1},
-        "severity": {"enum": ["info", "warning", "error"]},
-        "source_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-        "details": {"type": "object"}
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "source_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "details": {
+          "type": "object"
+        }
       }
     }
   },
   "examples": [
     {
-      "import_id": "synthetic-clean", "mapping": {"version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "source": "data/account_mapping.json", "accounts_count": 1245, "approximate_count": 11},
-      "status": "succeeded", "software": {"detected_software": "Agro-Office", "candidates": ["Agro-Office"], "evidence_source_ids": ["doc-software-evidence"], "needs_review": false, "review_reasons": []},
-      "features": [{"feature_nr": "P410_1100_21000", "type": "current", "amount": "0.30", "observation_ids": ["obs-a", "obs-b"], "mapping_entry_refs": ["/accounts/1", "/accounts/2"], "needs_review": false, "review_reasons": []}],
-      "observations": [], "diagnostics": [], "needs_review": false, "review_reasons": []
+      "import_id": "synthetic-clean",
+      "mapping": {
+        "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source": "data/account_mapping.json",
+        "accounts_count": 1245,
+        "approximate_count": 11
+      },
+      "status": "succeeded",
+      "software": {
+        "detected_software": "Agro-Office",
+        "candidates": [
+          "Agro-Office"
+        ],
+        "evidence_source_ids": [
+          "doc-software-evidence"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "features": [
+        {
+          "feature_nr": "P410_1100_21000",
+          "type": "current",
+          "observation_ids": [
+            "obs-a",
+            "obs-b"
+          ],
+          "mapping_entry_refs": [
+            "/accounts/1",
+            "/accounts/2"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        }
+      ],
+      "observations": [],
+      "diagnostics": [],
+      "needs_review": false,
+      "review_reasons": []
     },
     {
-      "import_id": "synthetic-partial", "mapping": {"version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "source": "data/account_mapping.json", "accounts_count": 1245, "approximate_count": 11},
-      "status": "partial", "software": {"detected_software": null, "candidates": [], "evidence_source_ids": [], "needs_review": true, "review_reasons": ["Software identification is unavailable; shared mappings remain usable."]},
-      "features": [{"feature_nr": "P410_1041_33000", "type": "current", "amount": null, "observation_ids": [], "mapping_entry_refs": ["/approximate/1"], "needs_review": true, "review_reasons": ["No supported amount was present."]}],
-      "observations": [], "diagnostics": [{"code": "missing_amount", "message": "A mapped feature has no supplied amount.", "severity": "warning", "source_ids": ["row-1"], "details": {"row_id": "row-1"}}],
-      "needs_review": true, "review_reasons": ["At least one result needs review."]
+      "import_id": "synthetic-partial",
+      "mapping": {
+        "version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "source": "data/account_mapping.json",
+        "accounts_count": 1245,
+        "approximate_count": 11
+      },
+      "status": "partial",
+      "software": {
+        "detected_software": null,
+        "candidates": [],
+        "evidence_source_ids": [],
+        "needs_review": true,
+        "review_reasons": [
+          "Software identification is unavailable; shared mappings remain usable."
+        ]
+      },
+      "features": [
+        {
+          "feature_nr": "P410_1041_33000",
+          "type": "current",
+          "observation_ids": [],
+          "mapping_entry_refs": [
+            "/approximate/1"
+          ],
+          "needs_review": true,
+          "review_reasons": [
+            "No supported amount was present."
+          ]
+        }
+      ],
+      "observations": [],
+      "diagnostics": [
+        {
+          "code": "missing_amount",
+          "message": "A mapped feature has no supplied amount.",
+          "severity": "warning",
+          "source_ids": [
+            "row-1"
+          ],
+          "details": {
+            "row_id": "row-1"
+          }
+        }
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "At least one result needs review."
+      ]
     },
     {
-      "import_id": "synthetic-ambiguous", "mapping": {"version": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "source": "data/account_mapping.json", "accounts_count": 1245, "approximate_count": 11},
-      "status": "partial", "software": {"detected_software": null, "candidates": ["System A", "System B"], "evidence_source_ids": ["doc-1:text-1"], "needs_review": true, "review_reasons": ["Software evidence is inconclusive."]},
-      "features": [], "observations": [], "diagnostics": [{"code": "ambiguous_mapping", "message": "More than one mapping relationship applies.", "severity": "warning", "source_ids": ["obs-1"], "details": {"entry_refs": ["/accounts/10", "/accounts/11"]}}],
-      "needs_review": true, "review_reasons": ["A mapping ambiguity remains unresolved."]
+      "import_id": "synthetic-ambiguous",
+      "mapping": {
+        "version": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "source": "data/account_mapping.json",
+        "accounts_count": 1245,
+        "approximate_count": 11
+      },
+      "status": "partial",
+      "software": {
+        "detected_software": null,
+        "candidates": [
+          "System A",
+          "System B"
+        ],
+        "evidence_source_ids": [
+          "doc-1:text-1"
+        ],
+        "needs_review": true,
+        "review_reasons": [
+          "Software evidence is inconclusive."
+        ]
+      },
+      "features": [],
+      "observations": [],
+      "diagnostics": [
+        {
+          "code": "ambiguous_mapping",
+          "message": "More than one mapping relationship applies.",
+          "severity": "warning",
+          "source_ids": [
+            "obs-1"
+          ],
+          "details": {
+            "entry_refs": [
+              "/accounts/10",
+              "/accounts/11"
+            ]
+          }
+        }
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "A mapping ambiguity remains unresolved."
+      ]
     }
   ]
 }

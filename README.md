@@ -134,7 +134,9 @@ The provider-neutral dataclasses and schemas in `spe_autoimport.contracts`
 define compact source tables, extraction observations, final feature results,
 and review diagnostics. Financial amounts stay as `Decimal` values in Python
 and serialize only as fixed-point JSON strings, preserving missing values as
-`null` separately from zero. Schemas are packaged with the application and
+`null` separately from zero in the internal contracts. The final client response
+uses decimal JSON numbers for values and decimal strings for source amounts.
+Schemas are packaged with the application and
 can be printed for an LLM or HTTP boundary:
 
 ```powershell
@@ -365,11 +367,12 @@ Python validates the result, retains raw amounts and source references locally,
 and checks mapping and period eligibility. A bounded amount of preceding text
 context is repeated when a table crosses a request boundary. A row exceeding the
 configured byte limit fails visibly. Unresolved periods and mappings require review.
-Once all distinct current-year approximate features have a validated match on a
-non-review table, further semantic batches are skipped and the number of skipped
-rows is reported in an `approximate_features_complete` diagnostic. Later rows may
-contain additional contributions, so the completion rule intentionally assumes
-one captured match per feature is sufficient.
+Approximate matching stops sending batches once every distinct active current
+approximate feature has a validated match on a non-review source. Later rows are
+reported in an `approximate_features_complete` diagnostic. This intentionally
+assumes one match per approximate feature; exact account mapping still retains
+all contributing accounts for the final reduction. Completion tracks the matched
+source feature and does not apply sign rules a second time.
 
 After producing an ordered Docling artifact, run semantic extraction with the
 requested OpenAI API model:
@@ -456,3 +459,8 @@ The fixture represents one scanned statement page. Docling does not provide a
 per-character OCR confidence score, so ambiguous source text still requires
 human review.
 
+
+
+## Final client response
+
+`ImportService.run()` retains a validated diagnostic intermediate; feature records reference observations and do not sum their amounts. `run_client()` and `ImportResult.to_client_dict()` produce `feature_level` and `observation_level`. The final transformation sums only clean contributions by feature, combining source row, column and signed amount. A review issue keeps all contributions for that feature separate. Unmapped observations remain in observation_level. Sign rules run once during extraction after mapping, never during reduction. Use `ImportResult.to_client_json()` to serialize numeric Decimal values exactly without float conversion; the dictionary intentionally contains Decimal objects. The public schema is `schemas/client-result.schema.json`; see `doc/saimo-http-contract.md` for the upload contract and examples.

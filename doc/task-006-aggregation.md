@@ -1,3 +1,9 @@
+# Mapping and final reduction
+
+Feature records are now intermediate observation references with mapping evidence, without summed amounts. The single sign-rule application is in extraction after feature selection. `client_result` performs the only summation, by feature alone, collecting row/column/amount sources. Review groups remain separate; unmapped values appear in observation_level. See doc/saimo-http-contract.md and tests/test_client_result.py.
+
+Historical verification notes below describe the earlier intermediate contract and are superseded by this boundary.
+
 # Observation aggregation
 
 Call `aggregate_observations(response, import_id=..., catalog=catalog)` from

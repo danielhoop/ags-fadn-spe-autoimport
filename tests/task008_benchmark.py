@@ -27,7 +27,7 @@ def score(response, result, case, corpus, catalog):
         entries = {e.entry_ref: e for e in catalog.accounts}
         checks['mapping'].append(len(observations) == 1 and bool(observations[0].mapping_entry_refs) and
             all(entries[r].feature_nr == feature for r in observations[0].mapping_entry_refs))
-        values = [str(f.amount) for f in result.features if f.feature_nr == feature]
+        values = [str(f["value"]) for f in result.to_client_dict()["feature_level"] if f["feature"] == feature]
         checks['features'].append(values == [case[period]])
     return {stage: {'matched': sum(values), 'expected': len(values), 'exact': all(values)}
             for stage, values in checks.items()}

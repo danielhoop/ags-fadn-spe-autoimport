@@ -64,14 +64,9 @@ class DecimalContractTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ContractValidationError):
                 parse_decimal(value)
 
-    def test_missing_zero_and_negative_amounts_remain_distinct(self) -> None:
-        missing = FeatureResult("FEATURE-X", "current", None, (), ())
-        zero = FeatureResult("FEATURE-X", "current", Decimal("0.00"), ("obs-zero",), ("/accounts/0",))
-        negative = FeatureResult("FEATURE-Y", "previous", "-42.10", ("obs-1",), ("/accounts/7",))
-
-        self.assertIsNone(missing.to_dict()["amount"])
-        self.assertEqual(zero.to_dict()["amount"], "0.00")
-        self.assertEqual(negative.to_dict()["amount"], "-42.10")
+    def test_feature_mapping_does_not_duplicate_observation_amounts(self):
+        feature = FeatureResult("FEATURE-X", "current", ("obs-zero",), ("/accounts/0",))
+        self.assertNotIn("amount", feature.to_dict())
 
 
 class DomainContractTests(unittest.TestCase):
@@ -347,14 +342,14 @@ class DomainContractTests(unittest.TestCase):
             mapping=mapping,
             status="succeeded",
             software=SoftwareEvidence("Agro-Office", ("Agro-Office",), ("software-evidence",)),
-            features=(FeatureResult("P410_1100_21000", "current", Decimal("0.30"), ("obs-1",), ("/accounts/1",)),),
+            features=(FeatureResult("P410_1100_21000", "current", ("obs-1",), ("/accounts/1",)),),
             observations=(observation,),
             diagnostics=(),
             needs_review=False,
         )
         payload = result.to_dict()
         validate_json(payload, "final-result")
-        self.assertEqual(payload["features"][0]["amount"], "0.30")
+        self.assertNotIn("amount", payload["features"][0])
 
     def test_shared_schema_names_are_stable_for_cli_and_adapters(self) -> None:
         self.assertEqual(

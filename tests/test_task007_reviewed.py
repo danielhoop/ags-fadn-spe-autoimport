@@ -34,7 +34,7 @@ class ReviewedSourceTests(unittest.TestCase):
             catalog.validate_extraction_response(response)
             result = aggregate_observations(response, import_id='i', catalog=catalog)
             catalog.validate_import_result(result)
-            return response, {item.feature_nr: str(item.amount) for item in result.features}
+            return response, {item["feature"]: str(item["value"]) for item in result.to_client_dict()["feature_level"]}
 
         response, actual = run(fixture['semantic_feature'])
         self.assertEqual(actual, fixture['expected_after_configured_sign_rule'])
@@ -58,6 +58,6 @@ class ReviewedSourceTests(unittest.TestCase):
                                   farm_id='f', reporting_year=2019, catalog=catalog,
                                   provider=FakeProvider())
         result = aggregate_observations(response, import_id='i', catalog=catalog)
-        self.assertEqual({item.feature_nr: str(item.amount) for item in result.features}, fixture['expected'])
+        self.assertEqual({item["feature"]: str(item["value"]) for item in result.to_client_dict()["feature_level"]}, fixture['expected'])
 
 

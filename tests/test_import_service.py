@@ -56,7 +56,7 @@ class ServiceTests(unittest.TestCase):
             request = ImportRequest(ImportMetadata("i", "f", 2018), ("source.pdf",))
             service.provider = Provider([match("invented"), match("F")])
             result = service.run(request).to_dict()
-            self.assertEqual(result["features"][0]["amount"], "12.30")
+            self.assertEqual(result["observations"][0]["normalized_amount"], "12.30")
             feedback = service.provider.calls[1][0].input_data["validation_feedback"]
             self.assertIn("Source row 1", feedback)
             self.assertIn("approximate mapping", feedback)
@@ -123,7 +123,10 @@ class ServiceTests(unittest.TestCase):
             request = ImportRequest(ImportMetadata("i", "f", 2018), ("first.pdf", "second.pdf"))
             result = service.run(request)
             self.assertEqual(converter.documents, request.documents)
-            self.assertEqual(result.to_dict()["features"][0]["amount"], "12.30")
+            self.assertEqual(str(result.to_client_dict()["feature_level"][0]["value"]), "12.30")
+            client = service.run_client(request)
+            self.assertEqual(str(client["feature_level"][0]["value"]), "12.30")
+            self.assertEqual(client["observation_level"], [])
             self.assertEqual(provider.calls, [])
             artifact["status"] = "failed"
             with self.assertRaisesRegex(ValueError, "conversion"):

@@ -506,6 +506,46 @@ class CompactExtractionTests(unittest.TestCase):
         self.assertEqual(len(provider.requests), 2)
         self.assertFalse(any(item.code == "approximate_features_complete" for item in result.diagnostics))
 
+    def test_approximate_stop_waits_for_all_features(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("First", "12.00"),
+                         extra_rows=(("Second", "20.00"), ("Later", "30.00")))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "First", "feature_nr": "F1"},
+                {"text": "Second", "feature_nr": "F2"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            def respond(request):
+                feature = "F1" if "First" in request.input_data["lines"] else "F2"
+                return {"matches": [{"row": 1, "feature": feature, "candidates": [feature],
+                                     "kind": "detail", "reason": "Matched."}]}
+            provider = FakeProvider(respond)
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider, max_rows=1)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertEqual(len(result.observations), 2)
+        diagnostic = next(item for item in result.diagnostics if item.code == "approximate_features_complete")
+        self.assertEqual(diagnostic.details["skipped_rows"], 1)
+
+    def test_review_required_match_does_not_stop_approximate_search(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Uncertain", "?"),
+                         extra_rows=(("Clear", "20.00"), ("Later", "30.00")))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Asset", "feature_nr": "F1"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "F1",
+                "candidates": ["F1"], "kind": "detail", "reason": "Matched."}]})
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider, max_rows=1)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertTrue(result.observations[0].needs_review)
+        self.assertFalse(result.observations[1].needs_review)
+        self.assertTrue(any(item.code == "approximate_features_complete" for item in result.diagnostics))
+
     def test_inactive_approximate_entry_is_not_sent_or_used(self) -> None:
         raw = _raw_table(("", "Berichtsjahr 2018"), ("Active", "12.00"))
         table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
