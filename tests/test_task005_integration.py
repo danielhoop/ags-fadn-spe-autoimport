@@ -15,7 +15,7 @@ from tests.integration_cache import (
 
 
 class Task005IntegrationTests(unittest.TestCase):
-    def _check_task_005_pdf(self, filename: str, year: int, current: str, previous: str) -> None:
+    def _check_task_005_pdf(self, filename: str, year: int, current: str, previous: str | None) -> None:
         source = ROOT / "tests" / "data" / "abschluesse" / filename
         path = docling_artifact(source, legacy_paths=(ARTIFACTS / f"{source.stem}.docling.json",))
         artifact = json.loads(path.read_text(encoding="utf-8"))
@@ -30,7 +30,10 @@ class Task005IntegrationTests(unittest.TestCase):
         catalog.validate_extraction_response(result)
         kasse = {item.column_role: item for item in result.observations if item.account_nr == "1000"}
         self.assertEqual(str(kasse[ColumnRole.CURRENT].normalized_amount), current)
-        self.assertEqual(str(kasse[ColumnRole.PREVIOUS].normalized_amount), previous)
+        if previous is None:
+            self.assertNotIn(ColumnRole.PREVIOUS, kasse)
+        else:
+            self.assertEqual(str(kasse[ColumnRole.PREVIOUS].normalized_amount), previous)
         self.assertTrue(kasse[ColumnRole.CURRENT].source_refs)
         self.assertTrue(provider.artifacts, "The integration case must exercise the API boundary")
         _write_json(artifact_dir / f"{source.stem}.task-005-result.json", {
@@ -46,6 +49,10 @@ class Task005IntegrationTests(unittest.TestCase):
 
     def test_task_005_pinus_end_to_end(self) -> None:
         self._check_task_005_pdf("Pinus.pdf", 2019, "2558.95", "1996.25")
+
+    def test_task_005_lerch_treuhand_end_to_end(self) -> None:
+        # Page 2: the opening balance maps to previous features.
+        self._check_task_005_pdf("Lerch_Treuhand_Agro_Office.pdf", 2007, "6738.25", "1605.50")
 
 
 if __name__ == "__main__":

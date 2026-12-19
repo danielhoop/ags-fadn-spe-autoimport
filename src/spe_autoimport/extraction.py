@@ -32,6 +32,8 @@ from spe_autoimport.contracts import (
     load_schema,
 )
 from spe_autoimport.llm import (
+    complete_validated,
+    StructuredResponseError,
     HeaderClassificationInput,
     HeaderEvidence,
     StructuredRequest,
@@ -373,7 +375,22 @@ def classify_table_columns(table: CompactTable, reporting_year: int) -> CompactT
                 evidence=tuple(HeaderEvidence(source_id, text) for source_id, text in refs),
                 section_context=table.section_context,
             ))
+    # Opening and closing balances in the same reporting year map to the
+    # previous and current feature periods respectively.
+    opening = [i for i, c in enumerate(provisional) if not c.is_label and re.search(rf'01\.01\.{reporting_year}\b', c.raw_header)]
+    closing = [i for i, c in enumerate(provisional) if not c.is_label and re.search(rf'31\.12\.{reporting_year}\b', c.raw_header)]
+    if len(opening) == len(closing) == 1 and opening[0] != closing[0]:
+        col = provisional[opening[0]]
+        provisional[opening[0]] = replace(col, classification=replace(
+            col.classification, role=ColumnRole.PREVIOUS, year=reporting_year - 1))
+    roles = [c.classification.role for c in provisional if not c.is_label and c.classification and c.classification.role in {ColumnRole.CURRENT, ColumnRole.PREVIOUS}]
+    duplicates = {role for role in roles if roles.count(role) > 1}
+    if duplicates:
+        provisional = [replace(c, classification=_unknown(c, c.classification.evidence_source_ids, "Multiple columns claim the same reporting period."))
+                       if c.classification and c.classification.role in duplicates else c for c in provisional]
     reasons = list(table.review_reasons)
+    if duplicates:
+        reasons.append("Duplicate period roles require review.")
     if unresolved:
         reasons = [reason for reason in reasons if reason != "Column roles have not yet been classified."]
         reasons.append("One or more column roles cannot be resolved from clear header evidence.")
@@ -422,13 +439,23 @@ def classify_with_header_fallback(
                 reporting_year=reporting_year, unresolved_columns=(supplied,),
                 resolved_columns=tuple(c.classification for c in columns if c.classification and c.classification.role is not ColumnRole.UNKNOWN),
             )
+            def validate_header(data):
+                parsed = parse_header_classification_response(data, request_input)
+                assignment = parsed.column_classifications[0]
+                if assignment.role is not ColumnRole.UNKNOWN and not _header_evidence_supports(
+                    supplied, assignment.role, assignment.year, reporting_year
+                ):
+                    raise StructuredResponseError(
+                        f"Column {supplied.column_id}: returned period role is not supported by header evidence."
+                    )
+                return parsed
             try:
-                response = provider.complete(build_header_classification_request(request_input))
-                result = parse_header_classification_response(response.data, request_input).column_classifications[0]
-                if result.role is not ColumnRole.UNKNOWN and not _header_evidence_supports(supplied, result.role, result.year, reporting_year):
-                    result = _unknown(column, tuple(source_id for source_id, _ in refs), "The returned period role is not supported by the cited header text.")
-            except Exception:
-                result = _unknown(column, tuple(source_id for source_id, _ in refs), "Header fallback was unavailable or returned conflicting evidence.")
+                result = complete_validated(
+                    provider, build_header_classification_request(request_input),
+                    validate_header,
+                ).column_classifications[0]
+            except StructuredResponseError:
+                result = _unknown(column, tuple(source_id for source_id, _ in refs), "Header fallback returned conflicting evidence.")
             cache[column.raw_header] = result
         evidence = tuple(source_id for source_id, _ in refs)
         result = replace(result, column_id=column.column_id, raw_header=column.raw_header, evidence_source_ids=evidence)
@@ -1128,20 +1155,24 @@ def _compact_semantic_observations(
         )}
         matches = {}
         if expected:
-            result = provider.complete(request).data
-            try:
-                jsonschema.Draft202012Validator(_COMPACT_SCHEMA).validate(result)
-            except jsonschema.ValidationError as exc:
-                raise ExtractionResponseError("Compact mapping response violates its schema") from exc
-            for item in result["matches"]:
-                row_id = item["row"]
-                if row_id not in expected or row_id in matches:
-                    raise ExtractionResponseError("Compact mapping response contains an invalid or duplicate row")
-                if not set(item["candidates"]).issubset(grouped):
-                    raise ExtractionResponseError("Compact mapping response contains an unknown feature")
-                if item["feature"] is not None and (item["feature"] not in item["candidates"] or len(item["candidates"]) != 1):
-                    raise ExtractionResponseError("Compact mapping response contains an unsupported or ambiguous feature")
-                matches[row_id] = item
+            def validate_matches(result):
+                try:
+                    jsonschema.Draft202012Validator(_COMPACT_SCHEMA).validate(result)
+                except jsonschema.ValidationError as exc:
+                    raise ExtractionResponseError(f"Compact source response at {list(exc.absolute_path)} violates schema: {exc.message}") from exc
+                matches = {}
+                for item in result["matches"]:
+                    row_id = item["row"]
+                    if row_id not in expected or row_id in matches:
+                        raise ExtractionResponseError(f"Source row {row_id}: invalid or duplicate row ID")
+                    if not set(item["candidates"]).issubset(grouped):
+                        raise ExtractionResponseError(f"Source row {row_id}: candidate feature is outside the active approximate mapping")
+                    if item["feature"] is not None and (item["feature"] not in item["candidates"] or len(item["candidates"]) != 1):
+                        raise ExtractionResponseError(f"Source row {row_id}: selected feature is unsupported or ambiguous")
+                    matches[row_id] = item
+                return matches
+            matches = complete_validated(provider, request, validate_matches,
+                                         validation_errors=(ExtractionResponseError,))
             for missing in expected - matches.keys():
                 matches[missing] = {
                     "row": missing, "feature": None, "candidates": [], "kind": "unknown",

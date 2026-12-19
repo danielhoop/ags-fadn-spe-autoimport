@@ -321,6 +321,15 @@ layouts agree. The compact request retains the original header cell references
 and records the continuation context; page adjacency alone never carries a
 period forward.
 
+Before Docling conversion, the first five non-empty lines of each page's embedded
+PDF text are checked for appendix, ratio and inventory headings. Matching pages
+are removed from the temporary conversion input. For PDFs with no embedded text
+on any page, a preliminary header OCR screen is enabled by default; disable it
+with `ConversionConfig(screen_ocr=False)`. If screening fails, all pages proceed
+to Docling. PDFs containing any embedded text do not use the preliminary OCR.
+The artifact records skipped original page numbers in
+`conversion.skipped_pages` and preserves original page numbers for retained pages.
+
 Before header fallback and extraction, pages whose Docling page headers explicitly
 identify appendix, ratio, directory, fixed-asset inventory or cumulative-depreciation
 sections are skipped and recorded in informational

@@ -69,8 +69,11 @@ class ConversionConfig:
     artifacts_path: Path | None = None
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
     max_pages: int = DEFAULT_MAX_PAGES
+    screen_ocr: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.screen_ocr, bool):
+            raise ValueError("screen_ocr must be a boolean")
         timeout = self.timeout_seconds
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
             raise ValueError("timeout_seconds must be a number between 0 and 3600")
@@ -197,7 +200,7 @@ class ConversionAdapter(PdfConversionPort):
                     artifacts_path,
                     page_limit,
                     file_limit,
-                ),
+                ) + ((self.config.screen_ocr,) if self._worker_target is convert_pdf_worker else ()),
             ),
             name="spe-autoimport-docling-worker",
         )

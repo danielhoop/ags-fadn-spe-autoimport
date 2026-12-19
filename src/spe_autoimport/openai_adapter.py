@@ -423,9 +423,9 @@ class OpenAIProvider(StructuredResponsePort):
             try:
                 response_data = json.loads(output_text)
             except (UnicodeDecodeError, json.JSONDecodeError):
-                raise OpenAIRequestError(f"OpenAI request {request.request_id} returned invalid JSON") from None
+                raise StructuredResponseError(f"OpenAI request {request.request_id} returned invalid JSON") from None
             if not isinstance(response_data, Mapping):
-                raise OpenAIRequestError("OpenAI structured output must be a JSON object")
+                raise StructuredResponseError("OpenAI structured output must be a JSON object")
             try:
                 jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response_data)
             except jsonschema.ValidationError as exc:

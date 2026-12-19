@@ -613,7 +613,21 @@ class CompactTable:
             for column in columns
         )
         if (duplicate_period_role or unresolved_column) and not self.needs_review:
-            raise ContractValidationError("unresolved or duplicate table column roles need review")
+            details = []
+            for column in columns:
+                if column.is_label:
+                    continue
+                classification = column.classification
+                role = classification.role if classification else None
+                if (classification is None or role is ColumnRole.UNKNOWN
+                        or classification.needs_review or (role in {ColumnRole.CURRENT, ColumnRole.PREVIOUS}
+                                                            and period_roles.count(role) > 1)):
+                    details.append(f"{column.column_id} (role={role.value if role else 'unclassified'}"
+                                   f", needs_review={classification.needs_review if classification else True})")
+            raise ContractValidationError(
+                f"unresolved or duplicate table column roles need review: table={self.table_id}; "
+                + ", ".join(details)
+            )
         if self.needs_review and not reasons:
             raise ContractValidationError("a table needing review must include a review reason")
 

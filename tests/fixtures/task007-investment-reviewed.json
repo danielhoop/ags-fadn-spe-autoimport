@@ -1,0 +1,23 @@
+{
+  "source": "tests/data/abschluesse/Pinus.pdf",
+  "page": 8,
+  "review": "Visually reviewed rendered page. Current column is left, previous right; pypdf text order alone reverses these. Investment row has values; identically named disposal row is blank.",
+  "reporting_year": 2019,
+  "headers": ["Bezeichnung", "Geldfluss 01.01.2019 -31.12.2019", "Geldfluss 01.01.2018 -31.12.2018"],
+  "rows": [
+    ["Investitionen", "", ""],
+    ["Wertschriften, Geldanlagen", "", ""],
+    ["Mobile Sachanlagen", "-53'000.00", "-68'000.00"],
+    ["Immobile Sachanlagen", "", ""],
+    ["Immaterielle Anlagen, Aktivierter Aufwand", "", ""],
+    ["Desinvestitionen", "", ""],
+    ["Wertschriften, Geldanlagen", "", ""],
+    ["Mobile Sachanlagen", "", ""],
+    ["Immobile Sachanlagen", "", ""],
+    ["Immaterielle Anlagen, Aktivierter Aufwand", "", ""]
+  ],
+  "value_row": 3,
+  "semantic_feature": "P410_1041_33000",
+  "confused_feature": "P410_1081_33000",
+  "expected_after_configured_sign_rule": {"P410_1081_33000": "53000.00"}
+}

@@ -8,10 +8,19 @@ section labels, continuation text, or evidence.
 Use the reporting year, explicit header wording, section context, continuation
 context, and cited evidence to decide each column's role:
 
-- `current`: a value for the reporting year (`Berichtsjahr` and equivalent
-  explicit current-year labels).
+- `current`: a value for the reporting year (`Berichtsjahr` or similar wording in French or Italian
+  and equivalent explicit current-year labels).
+  If two dates from different years are shown like 31.12.2022 and 31.12.2023
+  treat the later date (31.12.2023) as current.
+  If two dates are in the same year, such as 1.1.2023 and 31.12.2023,
+  treat the later date (31.12.2023) as current.
 - `previous`: a value for the year immediately before the reporting year
-  (`Vorjahr` and equivalent explicit prior-year labels).
+  (`Vorjahr` or similar wording in French or Italian and equivalent explicit prior-year labels),
+  or the opening balance mapped to previous features.
+  If two dates from different years are shown like 31.12.2022 and 31.12.2023
+  treat the earlier date (31.12.2022) as previous.
+  If two dates are in the same year,
+  such as 1.1.2023 and 31.12.2023, treat the earlier date (1.1.2023) as previous.
 - `other`: a difference, percentage, budget, plan, or another non-period
   comparison column.
 - `unknown`: the evidence does not support a confident role or conflicts.

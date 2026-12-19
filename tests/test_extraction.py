@@ -844,6 +844,29 @@ class CompactExtractionTests(unittest.TestCase):
         self.assertTrue(result.columns[1].classification.needs_review)
         self.assertEqual(result.columns[2].classification.role, ColumnRole.PREVIOUS)
 
+    def test_unsupported_header_assignment_receives_correction_feedback(self) -> None:
+        from spe_autoimport.llm import RequestScope
+        table = reconstruct_compact_tables({'document': {'tables': [_raw_table(
+            ('', 'Betrag', 'Vorjahr'), ('Sachanlagen', '1.00', '0.50'))]}}, 2018)[0]
+        def respond(request):
+            unresolved = request.input_data['unresolved_columns'][0]
+            retry = 'validation_feedback' in request.input_data
+            if retry:
+                self.assertIn(unresolved['column_id'], request.input_data['validation_feedback'])
+                self.assertIn('not supported', request.input_data['validation_feedback'])
+            return {'column_classifications': [{
+                'column_id': unresolved['column_id'], 'role': 'unknown' if retry else 'current',
+                'year': None if retry else 2018,
+                'evidence_source_ids': [unresolved['evidence'][0]['source_id']],
+                'method': 'llm', 'needs_review': retry,
+                'review_reasons': ['Ambiguous header'] if retry else [],
+            }], 'needs_review': retry, 'review_reasons': ['Ambiguous header'] if retry else []}
+        provider = FakeProvider(respond)
+        result = classify_with_header_fallback(table, 2018, RequestScope(provider, max_attempts=2))
+        self.assertEqual(len(provider.requests), 2)
+        self.assertEqual(result.columns[1].classification.role, ColumnRole.UNKNOWN)
+        self.assertTrue(result.columns[1].classification.needs_review)
+
     def test_chunk_request_keeps_every_candidate_schema_headers_and_source_boundaries(self) -> None:
         table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
             ("", "Berichtsjahr 2018"),

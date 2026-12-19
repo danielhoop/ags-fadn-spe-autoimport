@@ -134,6 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_PAGES,
     )
 
+    import_parser = subparsers.add_parser("import", help="import ordered PDFs to final feature JSON")
+    import_parser.add_argument("--import-id", required=True)
+    import_parser.add_argument("--farm-id", required=True)
+    import_parser.add_argument("--financial-year", required=True, type=int)
+    import_parser.add_argument("--document", dest="documents", action="append", required=True, type=Path)
+    import_parser.add_argument("--output", required=True, type=Path)
+    import_parser.add_argument("--max-attempts", type=int, default=3)
+    import_parser.add_argument("--timeout-seconds", type=float, default=600)
+    import_parser.add_argument("--artifacts-path", type=Path)
+
     extract_parser = subparsers.add_parser(
         "extract",
         help="extract evidence-backed observations from a Docling import artifact",
@@ -153,6 +163,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "schema":
         print(json.dumps(load_schema(args.schema_name), ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "import":
+        from spe_autoimport.service import ImportService
+        from spe_autoimport.openai_adapter import OpenAIProvider, OpenAIAdapterError
+        from spe_autoimport.llm import CorrectionExhausted, RequestStopped
+        try:
+            if args.output.resolve() in {path.resolve() for path in args.documents}:
+                raise ValueError("Import output must not overwrite an input PDF")
+            request = ImportRequest(ImportMetadata(args.import_id, args.farm_id, args.financial_year), tuple(args.documents))
+            converter = ImportBatchConverter(ConversionAdapter(ConversionConfig(
+                artifacts_path=args.artifacts_path, timeout_seconds=args.timeout_seconds)),
+                ImportBatchConfig(max_batch_duration_seconds=args.timeout_seconds))
+            service = ImportService(converter, OpenAIProvider(), max_attempts=args.max_attempts,
+                                    timeout_seconds=args.timeout_seconds)
+            result = service.run(request)
+            args.output.write_text(json.dumps(result.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except (ValueError, OSError, ConversionError, OpenAIAdapterError, CorrectionExhausted, RequestStopped) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         return 0
     if args.command == "extract":
         try:

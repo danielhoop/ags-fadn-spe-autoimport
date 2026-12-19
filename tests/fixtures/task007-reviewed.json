@@ -1,0 +1,8 @@
+{
+  "source": "tests/data/abschluesse/Pinus.pdf",
+  "page": 1,
+  "description": "Bilanz per 31.12.2019, account 1000 Kasse; Berichtsjahr then Vorjahr",
+  "headers": ["", "Berichtsjahr 2019", "Vorjahr 2018"],
+  "row": ["1000 Kasse", "2'558.95", "1'996.25"],
+  "expected": {"P410_1100_21000": "2558.95", "P410_1020_21000": "1996.25"}
+}

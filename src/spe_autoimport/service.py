@@ -1,0 +1,64 @@
+"""Shared synchronous application boundary for CLI and future HTTP callers."""
+import json
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from spe_autoimport.batch import ImportBatchConverter
+from spe_autoimport.aggregation import aggregate_observations
+from spe_autoimport.contracts import validate_json
+from spe_autoimport.extraction import extract_tables, reconstruct_compact_tables
+from spe_autoimport.llm import RequestScope
+from spe_autoimport.mapping import MappingCatalog
+
+
+class ImportService:
+    def __init__(self, converter, provider, *, catalog=None, max_attempts=3,
+                 timeout_seconds=600):
+        self.converter = converter
+        self.provider = provider
+        self.catalog = catalog or MappingCatalog.load_authoritative()
+        self.max_attempts = max_attempts
+        self.timeout_seconds = timeout_seconds
+
+    def run(self, request, *, cancellation_event=None):
+        scope = RequestScope(self.provider, cancellation_event=cancellation_event,
+                             max_attempts=self.max_attempts,
+                             timeout_seconds=self.timeout_seconds)
+        with TemporaryDirectory(prefix="spe-import-") as directory:
+            remaining = scope.check()
+            converter = self.converter
+            if isinstance(converter, ImportBatchConverter):
+                converter = ImportBatchConverter(converter.converter, replace(
+                    converter.config, max_batch_duration_seconds=min(
+                        converter.config.max_batch_duration_seconds, remaining)))
+            artifact_path = converter.convert(
+                request, Path(directory) / "conversion.json",
+                cancellation_event=cancellation_event)
+            scope.check()
+            artifact = json.loads(Path(artifact_path).read_text(encoding="utf-8"))
+            return self._extract(artifact, request.metadata, scope)
+
+    def _extract(self, artifact, metadata, scope):
+        if artifact.get("status") not in {"succeeded", "needs_review"}:
+            raise ValueError("Import conversion did not complete successfully")
+        tables = reconstruct_compact_tables(artifact, metadata.financial_year)
+        response = extract_tables(tables, import_id=metadata.import_id,
+                                  farm_id=metadata.farm_id,
+                                  reporting_year=metadata.financial_year,
+                                  catalog=self.catalog, provider=scope)
+        scope.check()
+        if not response.observations:
+            raise ValueError("Import contains no usable observations")
+        if artifact.get("needs_review"):
+            response = replace(response, needs_review=True,
+                               review_reasons=(*response.review_reasons,
+                                               "Conversion or document metadata requires review."))
+        validate_json(response.to_dict(), "extraction-response")
+        self.catalog.validate_extraction_response(response)
+        result = aggregate_observations(response, import_id=metadata.import_id,
+                                        catalog=self.catalog)
+        validate_json(result.to_dict(), "final-result")
+        self.catalog.validate_import_result(result)
+        scope.check()
+        return result

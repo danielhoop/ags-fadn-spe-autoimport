@@ -334,3 +334,70 @@ def parse_header_classification_response(
         review_reasons=tuple(response_data["review_reasons"]),
     )
 
+
+
+class CorrectionExhausted(RuntimeError):
+    """Unusable structured output after the configured finite attempts."""
+
+
+class RequestStopped(RuntimeError):
+    """Import cancellation or its shared deadline stopped further work."""
+
+
+class RequestScope:
+    """One import's provider, cancellation and deadline, shared by corrections."""
+
+    def __init__(self, provider, *, cancellation_event=None, timeout_seconds=600,
+                 max_attempts=3):
+        import math
+        import time
+        if (isinstance(max_attempts, bool) or not isinstance(max_attempts, int)
+                or not 1 <= max_attempts <= 10):
+            raise ValueError("max_attempts must be between 1 and 10")
+        if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+                or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 3600):
+            raise ValueError("timeout_seconds must be positive and at most 3600")
+        self.provider = provider
+        self.cancellation_event = cancellation_event
+        self.deadline = time.monotonic() + timeout_seconds
+        self.max_attempts = max_attempts
+
+    def check(self):
+        import time
+        if self.cancellation_event is not None and self.cancellation_event.is_set():
+            raise RequestStopped("Import cancelled")
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise RequestStopped("Import deadline exceeded")
+        return remaining
+
+    def complete(self, request, **kwargs):
+        remaining = self.check()
+        response = self.provider.complete(request, cancellation_event=self.cancellation_event,
+                                          timeout_seconds=remaining)
+        self.check()
+        return response
+
+
+def complete_validated(provider, request, validator, *, validation_errors=()):
+    """Retry only invalid output; transport, cancellation and resource failures escape."""
+    from dataclasses import replace
+    attempts = getattr(provider, "max_attempts", 1)
+    original = request
+    for attempt in range(attempts):
+        try:
+            response = provider.complete(request)
+            jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response.data)
+            return validator(response.data)
+        except (StructuredResponseError, jsonschema.ValidationError, *validation_errors) as exc:
+            if attempt + 1 == attempts:
+                if not isinstance(provider, RequestScope):
+                    raise
+                raise CorrectionExhausted(
+                    f"{original.prompt_version}: validation failed after {attempts} attempts: {exc}"
+                ) from exc
+            request = replace(original, input_data={
+                **dict(original.input_data),
+                "validation_feedback": str(exc)[:2000],
+                "correction_instruction": "Correct the failed rule for the identified source. Preserve unknown or ambiguous evidence; do not force a match.",
+            })

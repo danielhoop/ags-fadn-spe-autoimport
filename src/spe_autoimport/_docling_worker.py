@@ -5,9 +5,100 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import re
 import traceback
 from pathlib import Path
 from typing import Any
+
+
+_SKIP_HEADING = re.compile(
+    r"(?:^|:)\s*(?:anhang|kennzahlen|annexes?|ratios?|indicateurs?|allegat[oi]|indici|indicatori)\b"
+    r"|\b(?:verzeichnis|anlageinventar|r[eé]pertoire|listes?|elenchi|elenco|registre|registro)\b"
+    r"|\binventaire\s+(?:des\s+|d['’]\s*)immobilis\w*"
+    r"|\binventario\s+(?:delle|dei|degli)\s+(?:immobilizzazioni|beni\s+strumentali)\b"
+    r"|\bkumuliert\w*.*?abschreib\w*|\babschreib\w*.*?kumuliert\w*"
+    r"|\bamortissements?\b.*?\b(?:cumul\w*|accumul\w*)"
+    r"|\b(?:cumul\w*|accumul\w*).*?\bamortissements?\b"
+    r"|\bammortament[oi]\b.*?\b(?:cumul\w*|accumul\w*)"
+    r"|\b(?:cumul\w*|accumul\w*).*?\bammortament[oi]\b", re.I)
+_STATEMENT_HEADING = re.compile(
+    r"(?:^|:)\s*(?:geldflussrechnung|kapitalrechnung|tableau\s+des\s+flux\s+de\s+tr[eé]sorerie|rendiconto\s+finanziario)\b", re.I)
+
+
+def _ocr_headers(source: Path, artifacts_path: str | None) -> list[list[str]]:
+    import numpy as np
+    import pypdfium2 as pdfium
+    from rapidocr import RapidOCR
+
+    params = {}
+    if artifacts_path:
+        root = Path(artifacts_path) / "RapidOcr"
+        params = {"Det.model_path": str(root / "PP-OCRv6_det_small.onnx"),
+                  "Rec.model_path": str(root / "PP-OCRv6_rec_small.onnx"),
+                  "Cls.model_path": str(root / "ch_ppocr_mobile_v2.0_cls_mobile.onnx")}
+    ocr = RapidOCR(params=params)
+    pdf = pdfium.PdfDocument(source)
+    headers = []
+    try:
+        for page in pdf:
+            try:
+                _, height = page.get_size()
+                image = page.render(scale=2, crop=(0, height * .8, 0, 0)).to_pil().convert("RGB")
+                result = ocr(np.asarray(image), use_cls=False)
+                pairs = list(zip(result.txts if result.txts is not None else [],
+                                 result.scores if result.scores is not None else []))[:5]
+                headers.append([text for text, score in pairs if score >= .8])
+            finally:
+                page.close()
+    finally:
+        pdf.close()
+    return headers
+
+
+def _prepare_pages(source: Path, output: Path, max_pages: int, *,
+                   screen_ocr: bool = False, artifacts_path: str | None = None) -> tuple[Path, list[int], list[int]]:
+    from pypdf import PdfReader, PdfWriter
+
+    reader = PdfReader(source)
+    if len(reader.pages) > max_pages:
+        raise ValueError(f"Input PDF exceeds the configured limit of {max_pages} pages")
+    texts = [page.extract_text() or "" for page in reader.pages]
+    headers = [[line for line in text.splitlines() if line.strip()][:5] for text in texts]
+    if screen_ocr and not any(text.strip() for text in texts):
+        try:
+            headers = _ocr_headers(source, artifacts_path)
+        except Exception:
+            headers = [[] for _ in texts]  # Retain every page if screening fails.
+    kept, skipped = [], []
+    for number, lines in enumerate(headers, 1):
+        matches = any(_SKIP_HEADING.search(line) and not _STATEMENT_HEADING.search(line)
+                      for line in lines)
+        (skipped if matches else kept).append(number)
+    if skipped and kept:
+        writer = PdfWriter()
+        for number in kept:
+            writer.add_page(reader.pages[number - 1])
+        with output.open("wb") as stream:
+            writer.write(stream)
+        return output, kept, skipped
+    return source, kept, skipped
+
+
+def _restore_pages(document: dict, kept: list[int]) -> None:
+    def visit(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "page_no" and isinstance(child, int) and 1 <= child <= len(kept):
+                    value[key] = kept[child - 1]
+                else:
+                    visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+    visit(document)
+    pages = document.get("pages")
+    if isinstance(pages, dict):
+        document["pages"] = {str(kept[int(key) - 1]): value for key, value in pages.items()}
 
 
 def convert_pdf_worker(
@@ -19,6 +110,7 @@ def convert_pdf_worker(
     artifacts_path: str | None,
     max_pages: int,
     max_file_bytes: int,
+    screen_ocr: bool = True,
 ) -> None:
     """Convert one PDF and serialize the lossless Docling document structure."""
     source = Path(input_path)
@@ -36,6 +128,8 @@ def convert_pdf_worker(
         return
 
     try:
+        prepared, kept, skipped = _prepare_pages(source, output.parent / "filtered.pdf", max_pages,
+                                                  screen_ocr=screen_ocr, artifacts_path=artifacts_path)
         pipeline_options = PdfPipelineOptions(
             do_ocr=True,
             do_table_structure=True,
@@ -51,12 +145,22 @@ def convert_pdf_worker(
                 InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
             },
         )
-        result = converter.convert(
-            source,
-            max_num_pages=max_pages,
-            max_file_size=max_file_bytes,
-        )
-        status = _status_name(result.status)
+        if kept:
+            result = converter.convert(
+                prepared,
+                max_num_pages=max_pages,
+                max_file_size=max_file_bytes,
+            )
+            status = _status_name(result.status)
+            document = result.document.export_to_dict()
+            errors = _serialize_errors(getattr(result, "errors", []))
+            if skipped:
+                _restore_pages(document, kept)
+        else:
+            from docling_core.types.doc import DoclingDocument
+            status = "success"
+            document = DoclingDocument(name=source.stem).export_to_dict()
+            errors = []
         if status not in {"success", "partial_success"}:
             raise RuntimeError(f"Docling returned conversion status {status!r}")
 
@@ -77,11 +181,12 @@ def convert_pdf_worker(
                     "max_pages": max_pages,
                     "max_file_bytes": max_file_bytes,
                 },
-                "errors": _serialize_errors(getattr(result, "errors", [])),
+                "errors": errors,
+                "skipped_pages": skipped,
             },
             # Docling's complete typed document export retains ordered text,
             # section headings, table cells, page map, and item provenance.
-            "document": result.document.export_to_dict(),
+            "document": document,
         }
         output.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
