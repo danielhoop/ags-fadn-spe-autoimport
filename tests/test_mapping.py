@@ -131,6 +131,129 @@ class AuthoritativeMappingTests(unittest.TestCase):
         )
         self.catalog.validate_extraction_response(fully_reviewed)
 
+    def test_configured_investment_sign_rule_covers_all_asset_categories(self) -> None:
+        from decimal import Decimal
+        for suffix in ("31000", "33000", "36000", "38000"):
+            source = "P410_1041_" + suffix
+            with self.subTest(feature=source):
+                target, rule = self.catalog.apply_sign_rule(source, Decimal("-1.00"))
+                self.assertEqual(target, "P410_1081_" + suffix)
+                self.assertEqual(rule.entry_ref, "/sign_rules/0")
+                self.assertEqual(self.catalog.apply_sign_rule(source, Decimal("0")), (source, None))
+                self.assertEqual(self.catalog.apply_sign_rule(source, Decimal("1")), (source, None))
+        self.assertEqual(self.catalog.apply_sign_rule("P410_1042_65100", Decimal("-1")),
+                         ("P410_1042_65100", None))
+
+    def test_sign_rules_validate_configuration_and_can_be_disabled(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            base = {"accounts": [], "approximate": [], "sign_rules": [
+                {"source_feature_segment": "A", "target_feature_segment": "B", "when": "negative", "active": False}]}
+            path.write_text(json.dumps(base), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            from decimal import Decimal
+            self.assertEqual(catalog.apply_sign_rule("A123", Decimal("-1")), ("A123", None))
+            base["sign_rules"][0]["when"] = "unknown"
+            path.write_text(json.dumps(base), encoding="utf-8")
+            with self.assertRaises(MappingLoadError):
+                MappingCatalog.load(path)
+
+    def test_disabled_partner_income_rules_are_retained_but_not_usable(self) -> None:
+        for account in ("2821", "2822", "2823"):
+            with self.subTest(account=account):
+                entries = [item for item in self.catalog.accounts if item.acc_nr == account]
+                self.assertEqual(len(entries), 2)
+                self.assertTrue(all(not item.active for item in entries))
+                self.assertFalse(self.catalog.lookup_account(account, "current").entries)
+                self.assertFalse(self.catalog.lookup_account(account, "previous").entries)
+                self.assertFalse(self.catalog.lookup_account_periods(account).entries)
+
+    def test_activation_defaults_true_and_invalid_values_are_rejected(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [
+                {"acc_nr": "100", "feature_nr": "ACTIVE"},
+                {"acc_nr": "101", "feature_nr": "INACTIVE", "active": False},
+                {"acc_nr": "102", "feature_nr": "BAD", "active": "false"}],
+                "approximate": [
+                {"text": "active", "feature_nr": "F1"},
+                {"text": "inactive", "feature_nr": "F2", "active": False},
+                {"text": "invalid", "feature_nr": "F3", "active": "false"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+        self.assertTrue(catalog.lookup_account("100").entries[0].active)
+        self.assertFalse(catalog.lookup_account("101").entries)
+        self.assertFalse(catalog.lookup_account("102").entries)
+        self.assertIsNone(catalog.approximate_entry("/approximate/1"))
+        self.assertFalse(catalog.approximate_entries_for_feature("F2"))
+        self.assertEqual(catalog.feature_universe, frozenset({"ACTIVE", "F1"}))
+        self.assertEqual({d.details["entry_ref"] for d in catalog.diagnostics if d.severity.value == "error"},
+                         {"/accounts/2", "/approximate/2"})
+
+    def test_private_expense_accounts_use_supported_p530_features(self) -> None:
+        features = {"2850": "25000", "2851": "21000", "2852": "22000", "2853": "23000",
+                    "2854": "25000", "2855": "25000", "2856": "25000"}
+        for account, suffix in features.items():
+            with self.subTest(account=account):
+                entries = self.catalog.lookup_account(account, "current").entries
+                self.assertEqual([entry.feature_nr for entry in entries], ["P530_1120_" + suffix])
+                self.assertFalse(self.catalog.lookup_account(account, "previous").entries)
+
+    def test_private_income_accounts_use_p530_features(self) -> None:
+        cases = (("2820", "current", "P530_1120_13013"),
+                 ("2824", "current", "P530_1120_18300"))
+        for account, period, feature in cases:
+            with self.subTest(account=account, period=period):
+                entries = self.catalog.lookup_account(account, period).entries
+                self.assertEqual([entry.feature_nr for entry in entries], [feature])
+        self.assertFalse(self.catalog.lookup_account("2820", "previous").entries)
+        self.assertFalse(self.catalog.lookup_account("2824", "previous").entries)
+        self.assertFalse(any(entry.mapping_type == "previous" and entry.feature_nr.startswith("P530_V1120")
+                             for entry in (*self.catalog.accounts, *self.catalog.approximate)))
+
+    def test_private_flows_use_features_from_the_feature_extract(self) -> None:
+        entries = {item.text: item.feature_nr for item in self.catalog.approximate}
+        expected = {
+            "Einlagen aus dem Privatverm\u00f6gen": "P410_1100_82110",
+            "Auszahlungen ins Privatverm\u00f6gen": "P410_1100_82510",
+            "Privatverbrauch": "P100_1100_62000",
+            "Privates Nebeneinkommen": "P450_1110_31000",
+        }
+        feature_extract = (Path(__file__).parent / "data" / "Merkmale_Extrakt.txt").read_text(encoding="utf-8")
+        for text, feature in expected.items():
+            with self.subTest(text=text):
+                self.assertEqual(entries[text], feature)
+                self.assertIn(feature + "\t", feature_extract)
+
+    def test_requested_aliases_share_the_original_candidate_reference(self) -> None:
+        expected = {
+            "Investitionen in Finanzanlagen": "P410_1041_31000",
+            "Investitionen in mobilen Sachanlagen": "P410_1041_33000",
+            "Investitionen in immobilen Sachanlagen": "P410_1041_36000",
+            "Aufnahme von anderen langfristigen Verbindlichkeiten": "P410_1042_65100",
+            "R\u00fcckzahlungen von anderen langfristigen Verbindlichkeiten": "P410_1082_65100",
+            "Einzahlungen aus dem Privatverm\u00f6gen": "P410_1100_82110",
+        }
+        for alias, feature in expected.items():
+            with self.subTest(alias=alias):
+                entries = [entry for entry in self.catalog.approximate if alias in entry.aliases]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0].feature_nr, feature)
+                self.assertIn(alias, entries[0].to_dict()["aliases"])
+
+    def test_invalid_alias_lists_are_reported(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Bad type", "feature_nr": "F1", "aliases": "one"},
+                {"text": "Blank", "feature_nr": "F2", "aliases": [""]},
+                {"text": "Duplicate", "feature_nr": "F3", "aliases": ["same", "same"]},
+                {"text": "Legacy", "feature_nr": "F4"},
+            ]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+        self.assertEqual([entry.feature_nr for entry in catalog.approximate], ["F4"])
+        self.assertEqual(catalog.approximate[0].aliases, ())
+        self.assertEqual(sum(d.code == "invalid_approximate_mapping_entry" for d in catalog.diagnostics), 3)
+
     def test_approximate_candidates_are_catalogued_and_can_supply_new_features(self) -> None:
         self.assertTrue(self.catalog.approximate_only_features)
         feature_nr = next(iter(self.catalog.approximate_only_features))

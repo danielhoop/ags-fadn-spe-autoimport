@@ -6,10 +6,12 @@ import hashlib
 import json
 from collections import defaultdict
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
+from spe_autoimport.amounts import normalize_swiss_amount
 from spe_autoimport.contracts import (
     ColumnRole,
     DiagnosticSeverity,
@@ -40,11 +42,14 @@ class AccountMappingEntry:
     feature_name_de: str | None = None
     acc_name_de: str | None = None
     acc_name_fr: str | None = None
+    active: bool = True
 
     def __post_init__(self) -> None:
         for name in ("entry_ref", "acc_nr", "feature_nr"):
             if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
                 raise ValueError(f"{name} must be a non-empty string")
+        if not isinstance(self.active, bool):
+            raise ValueError("active must be a boolean")
         if self.mapping_type not in _ENTRY_TYPES:
             raise ValueError("mapping_type must be current or previous")
         for name in ("feature_name_de", "acc_name_de", "acc_name_fr"):
@@ -62,6 +67,7 @@ class AccountMappingEntry:
             "entry_ref": self.entry_ref,
             "acc_nr": self.acc_nr,
             "feature_nr": self.feature_nr,
+            "active": self.active,
         }
         if self.feature_name_de is not None:
             result["feature_name_de"] = self.feature_name_de
@@ -84,11 +90,19 @@ class ApproximateMappingEntry:
     feature_nr: str
     mapping_type: str = "current"
     type_was_explicit: bool = False
+    aliases: tuple[str, ...] = ()
+    active: bool = True
 
     def __post_init__(self) -> None:
         for name in ("entry_ref", "text", "feature_nr"):
             if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
                 raise ValueError(f"{name} must be a non-empty string")
+        if not isinstance(self.aliases, tuple) or any(not isinstance(alias, str) or not alias.strip() for alias in self.aliases):
+            raise ValueError("aliases must contain non-empty strings")
+        if len(set(self.aliases)) != len(self.aliases):
+            raise ValueError("aliases must be unique")
+        if not isinstance(self.active, bool):
+            raise ValueError("active must be a boolean")
         if self.mapping_type not in _ENTRY_TYPES:
             raise ValueError("mapping_type must be current or previous")
 
@@ -100,7 +114,9 @@ class ApproximateMappingEntry:
         result: dict[str, Any] = {
             "entry_ref": self.entry_ref,
             "text": self.text,
+            "aliases": list(self.aliases),
             "feature_nr": self.feature_nr,
+            "active": self.active,
             "type": self.mapping_type,
         }
         if not self.type_was_explicit:
@@ -129,10 +145,20 @@ class ApproximateEligibility:
 
 
 @dataclass(frozen=True)
+class SignRule:
+    entry_ref: str
+    source_feature_segment: str
+    target_feature_segment: str
+    when: str
+    active: bool = True
+
+
+@dataclass(frozen=True)
 class MappingCatalog:
     identity: MappingIdentity
     accounts: tuple[AccountMappingEntry, ...]
     approximate: tuple[ApproximateMappingEntry, ...]
+    sign_rules: tuple[SignRule, ...]
     diagnostics: tuple[ReviewDiagnostic, ...]
     _account_index: Mapping[tuple[str, str], tuple[AccountMappingEntry, ...]]
     _approximate_index: Mapping[str, ApproximateMappingEntry]
@@ -162,6 +188,23 @@ class MappingCatalog:
             raise MappingLoadError("Mapping root field 'accounts' must be an array")
         if not isinstance(document.get("approximate"), list):
             raise MappingLoadError("Mapping root field 'approximate' must be an array")
+        raw_sign_rules = document.get("sign_rules", [])
+        if not isinstance(raw_sign_rules, list):
+            raise MappingLoadError("Mapping root field 'sign_rules' must be an array")
+        sign_rules = []
+        for index, value in enumerate(raw_sign_rules):
+            entry_ref = f"/sign_rules/{index}"
+            try:
+                if not isinstance(value, dict):
+                    raise ValueError(f"{entry_ref} must be an object")
+                source = _required_string(value, "source_feature_segment", entry_ref)
+                target = _required_string(value, "target_feature_segment", entry_ref)
+                when = _required_string(value, "when", entry_ref)
+                if when != "negative" or source == target:
+                    raise ValueError(f"{entry_ref} must specify a negative rule with distinct segments")
+                sign_rules.append(SignRule(entry_ref, source, target, when, _active_flag(value, entry_ref)))
+            except ValueError as exc:
+                raise MappingLoadError(f"Invalid sign rule: {exc}") from exc
 
         diagnostics: list[ReviewDiagnostic] = []
         accounts: list[AccountMappingEntry] = []
@@ -195,15 +238,18 @@ class MappingCatalog:
 
         account_index: dict[tuple[str, str], list[AccountMappingEntry]] = defaultdict(list)
         for entry in accounts:
-            account_index[(entry.acc_nr, entry.mapping_type)].append(entry)
-        approximate_index = {entry.entry_ref: entry for entry in approximate}
+            if entry.active:
+                account_index[(entry.acc_nr, entry.mapping_type)].append(entry)
+        approximate_index = {entry.entry_ref: entry for entry in approximate if entry.active}
         approximate_feature_index: dict[str, list[ApproximateMappingEntry]] = defaultdict(list)
         for entry in approximate:
-            approximate_feature_index[entry.feature_nr].append(entry)
+            if entry.active:
+                approximate_feature_index[entry.feature_nr].append(entry)
 
         seen_relationships: dict[tuple[str, str, str], list[str]] = defaultdict(list)
         for entry in accounts:
-            seen_relationships[(entry.acc_nr, entry.mapping_type, entry.feature_nr)].append(entry.entry_ref)
+            if entry.active:
+                seen_relationships[(entry.acc_nr, entry.mapping_type, entry.feature_nr)].append(entry.entry_ref)
         for (acc_nr, period, feature_nr), entry_refs in seen_relationships.items():
             if len(entry_refs) > 1:
                 diagnostics.append(
@@ -247,13 +293,14 @@ class MappingCatalog:
             approximate_count=len(document["approximate"]),
         )
         feature_universe = frozenset(
-            [entry.feature_nr for entry in accounts]
-            + [entry.feature_nr for entry in approximate]
+            [entry.feature_nr for entry in accounts if entry.active]
+            + [entry.feature_nr for entry in approximate if entry.active]
         )
         return cls(
             identity=identity,
             accounts=tuple(accounts),
             approximate=tuple(approximate),
+            sign_rules=tuple(sign_rules),
             diagnostics=tuple(diagnostics),
             _account_index=MappingProxyType({key: tuple(value) for key, value in account_index.items()}),
             _approximate_index=MappingProxyType(approximate_index),
@@ -268,6 +315,21 @@ class MappingCatalog:
         """Load the checked-in production mapping, never the test copy."""
         project_root = Path(__file__).resolve().parents[2]
         return cls.load(project_root / "data" / "account_mapping.json")
+
+    def apply_sign_rule(self, feature_nr: str, amount: Decimal | None) -> tuple[str, SignRule | None]:
+        """Return the configured negative-value destination without changing the amount."""
+        if amount is None or amount >= 0:
+            return feature_nr, None
+        matching = [rule for rule in self.sign_rules if rule.active and rule.when == "negative"
+                    and rule.source_feature_segment in feature_nr]
+        if len(matching) > 1:
+            raise MappingReferenceError(f"Multiple sign rules apply to feature {feature_nr}")
+        if not matching:
+            return feature_nr, None
+        rule = matching[0]
+        if feature_nr.count(rule.source_feature_segment) != 1:
+            raise MappingReferenceError(f"Sign rule source is repeated in feature {feature_nr}")
+        return feature_nr.replace(rule.source_feature_segment, rule.target_feature_segment, 1), rule
 
     def lookup_account(self, acc_nr: str, mapping_type: str = "current") -> AccountLookup:
         if not isinstance(acc_nr, str) or not acc_nr.strip():
@@ -299,7 +361,7 @@ class MappingCatalog:
         if not isinstance(acc_nr, str) or not acc_nr.strip():
             raise ValueError("acc_nr must be a non-empty string")
         entries = tuple(
-            entry for entry in self.accounts if entry.acc_nr == acc_nr
+            entry for entry in self.accounts if entry.active and entry.acc_nr == acc_nr
         )
         pairs = tuple(dict.fromkeys((entry.mapping_type, entry.feature_nr) for entry in entries))
         ambiguous = len({feature_nr for _, feature_nr in pairs}) > 1
@@ -314,8 +376,8 @@ class MappingCatalog:
 
     @property
     def approximate_only_features(self) -> frozenset[str]:
-        account_features = {entry.feature_nr for entry in self.accounts}
-        return frozenset(entry.feature_nr for entry in self.approximate if entry.feature_nr not in account_features)
+        account_features = {entry.feature_nr for entry in self.accounts if entry.active}
+        return frozenset(entry.feature_nr for entry in self.approximate if entry.active and entry.feature_nr not in account_features)
 
     def validate_approximate_candidate(
         self,
@@ -360,7 +422,7 @@ class MappingCatalog:
         """Validate mapping version and approximate entry membership in a response."""
         if response.mapping_version != self.identity.version:
             raise MappingReferenceError("Extraction response mapping version does not match the loaded mapping")
-        account_refs = {entry.entry_ref: entry for entry in self.accounts}
+        account_refs = {entry.entry_ref: entry for entry in self.accounts if entry.active}
         for observation in response.observations:
             if observation.mapping_method.value == "account":
                 if (
@@ -386,6 +448,24 @@ class MappingCatalog:
                             )
                 for reference in observation.mapping_entry_refs:
                     entry = account_refs.get(reference)
+                    if entry is None:
+                        target = self.approximate_entry(reference)
+                        source_entries = self.lookup_account(
+                            observation.account_nr, observation.column_role.value
+                        ).entries if observation.account_nr and observation.column_role in {ColumnRole.CURRENT, ColumnRole.PREVIOUS} else ()
+                        source_amount = normalize_swiss_amount(observation.raw_amount) if observation.raw_amount else None
+                        allowed_target = (
+                            target is not None and target.mapping_type == observation.column_role.value
+                            and source_amount is not None and source_amount < 0
+                            and observation.normalized_amount == -source_amount
+                            and any(
+                                (result := self.apply_sign_rule(source.feature_nr, source_amount))[1] is not None
+                                and result[0] == target.feature_nr
+                                for source in source_entries
+                            )
+                        )
+                        if allowed_target:
+                            continue
                     if entry is None or entry.acc_nr != observation.account_nr:
                         raise MappingReferenceError(
                             f"Observation {observation.observation_id} has an exact mapping ref "
@@ -425,8 +505,8 @@ class MappingCatalog:
         if result.mapping.version != self.identity.version:
             raise MappingReferenceError("Import result mapping version does not match the loaded mapping")
         self.validate_feature_universe(feature.feature_nr for feature in result.features)
-        account_refs = {entry.entry_ref: entry for entry in self.accounts}
-        approximate_refs = {entry.entry_ref: entry for entry in self.approximate}
+        account_refs = {entry.entry_ref: entry for entry in self.accounts if entry.active}
+        approximate_refs = {entry.entry_ref: entry for entry in self.approximate if entry.active}
         for feature in result.features:
             for reference in feature.mapping_entry_refs:
                 account_entry = account_refs.get(reference)
@@ -481,12 +561,20 @@ def _optional_string(value: Mapping[str, Any], key: str, entry_ref: str) -> str 
     return candidate
 
 
+def _active_flag(value: Mapping[str, Any], entry_ref: str) -> bool:
+    active = value.get("active", True)
+    if not isinstance(active, bool):
+        raise ValueError(f"{entry_ref} active must be a boolean")
+    return active
+
+
 def _account_entry(entry_ref: str, value: object) -> AccountMappingEntry:
     if not isinstance(value, dict):
         raise ValueError(f"{entry_ref} must be an object")
     mapping_type, explicit = _mapping_type(value, entry_ref)
     return AccountMappingEntry(
         entry_ref=entry_ref,
+        active=_active_flag(value, entry_ref),
         acc_nr=_required_string(value, "acc_nr", entry_ref),
         feature_nr=_required_string(value, "feature_nr", entry_ref),
         mapping_type=mapping_type,
@@ -501,8 +589,13 @@ def _approximate_entry(entry_ref: str, value: object) -> ApproximateMappingEntry
     if not isinstance(value, dict):
         raise ValueError(f"{entry_ref} must be an object")
     mapping_type, explicit = _mapping_type(value, entry_ref)
+    aliases = value.get("aliases", [])
+    if not isinstance(aliases, list):
+        raise ValueError(f"{entry_ref} aliases must be an array of non-empty strings")
     return ApproximateMappingEntry(
         entry_ref=entry_ref,
+        active=_active_flag(value, entry_ref),
+        aliases=tuple(aliases),
         text=_required_string(value, "text", entry_ref),
         feature_nr=_required_string(value, "feature_nr", entry_ref),
         mapping_type=mapping_type,

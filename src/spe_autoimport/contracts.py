@@ -567,6 +567,7 @@ class CompactTable:
     source_refs: tuple[SourceReference, ...] = ()
     needs_review: bool = False
     review_reasons: tuple[str, ...] = ()
+    page_headers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _nonempty(self.table_id, "table_id")

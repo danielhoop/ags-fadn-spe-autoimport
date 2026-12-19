@@ -221,10 +221,10 @@ errors free of credentials and document data, so this run does not establish
 model availability. Check API quota and request limits before retrying; the
 current result is recorded in `doc/task-005-evaluation.md`.
 
-The compact header fallback and semantic prompts remain at
-`src/spe_autoimport/prompts/header-classification-v1.md` and
-`src/spe_autoimport/prompts/extraction-v1.md`. Both keep document evidence in a
-distinct JSON data block and instruct the model to treat it as untrusted.
+The header fallback prompt is in
+`src/spe_autoimport/prompts/header-classification-v1.md`; the active compact
+semantic prompt is defined in `src/spe_autoimport/extraction.py`. Both keep
+document evidence in a distinct JSON data block and treat it as untrusted.
 Provider tests use a fake API client and make no network request.
 
 Focused provider and extraction checks:
@@ -310,18 +310,46 @@ layouts agree. The compact request retains the original header cell references
 and records the continuation context; page adjacency alone never carries a
 period forward.
 
-Semantic requests use compact row chunks with shared headers, section context,
-stable source references, the actual output schema, all authoritative
-approximate entries, and only account mappings relevant to leading numbers in
-that chunk. The checked in production mapping currently has 11 approximate
-entries; the implementation loads the complete array instead of hard coding a
-count. A row larger than the configured request bound fails visibly instead
-of being silently truncated. Python checks response schema, source IDs, raw
-labels/headers/amounts, role and year consistency, exact account relationships,
-approximate membership/type eligibility and decimal normalization. Non-empty
-Docling value cells omitted by the model are retained as reviewable observations.
-Chunk merging deduplicates identical observation IDs and rejects conflicting
-duplicates.
+Before header fallback and extraction, pages whose Docling page headers explicitly
+identify appendix, ratio, directory, fixed-asset inventory or cumulative-depreciation
+sections are skipped and recorded in informational
+`detail_section_skipped` diagnostics. The recognized headings cover common
+German, French and Italian labels; pages with missing or unrecognized headings are
+kept, appendix tables with clear current and previous columns remain eligible,
+and a later main statement can still be processed. This is a page-section
+heuristic, so review the diagnostics if an appendix may contain needed data.
+
+Mapping entries may specify `"active": false` to disable them without removing
+their source records. Entries without `active` remain active. Inactive entries
+are excluded from account lookups, approximate requests and feature validation.
+
+Numbered rows are mapped locally. Before approximate matching, an unnumbered row
+is excluded if a row with a leading account number occurs within the preceding
+or following three reconstructed rows on the same page. The `aggregate_lookahead_excluded`
+diagnostic records each excluded row and the numbered row that triggered it.
+
+Configured `sign_rules` are evaluated locally after a feature is selected. A
+negative amount redirects a matching source feature to its configured target
+when an active target mapping exists for the same period; the mapped amount is
+positive and the original signed source text remains available. The result records the source, target and rule in a
+`sign_rule_applied` diagnostic. Missing targets remain unmatched for review.
+Sign rules are not included in semantic requests.
+
+For remaining unnumbered rows, semantic requests pack up
+to 30 ordered lines, with context-only lines and Python-classified current-year
+raw values. Previous-year-only lines provide context without their amounts;
+previous amounts are not sent or used for approximate mapping. They include feature numbers and labels (including aliases),
+but no source IDs, account catalog, few-shot examples or duplicate full schema.
+A small structured response identifies each value row and candidate feature;
+Python validates the result, retains raw amounts and source references locally,
+and checks mapping and period eligibility. A bounded amount of preceding text
+context is repeated when a table crosses a request boundary. A row exceeding the
+configured byte limit fails visibly. Unresolved periods and mappings require review.
+Once all distinct current-year approximate features have a validated match on a
+non-review table, further semantic batches are skipped and the number of skipped
+rows is reported in an `approximate_features_complete` diagnostic. Later rows may
+contain additional contributions, so the completion rule intentionally assumes
+one captured match per feature is sufficient.
 
 After producing an ordered Docling artifact, run semantic extraction with the
 requested OpenAI API model:
@@ -338,7 +366,8 @@ requested OpenAI API model:
 The extraction evidence file records the mapping hash, prompt versions,
 sanitized provider diagnostics and structured observations. It does not store
 full prompt input or raw model logs. Extraction requires network access and
-API_KEY_SPE. A live API extraction is not part of the local fixture tests.
+API_KEY_SPE. Integration tests reuse locally cached API responses when available;
+a missing response requires live API access.
 
 Focused extraction checks:
 
@@ -348,15 +377,11 @@ Focused extraction checks:
 .\.venv\Scripts\python.exe -m spe_autoimport.cli extract --help
 ```
 
-The reviewable semantic prompt and synthetic input/response cases are
-`src/spe_autoimport/prompts/extraction-v1.md` and
-`src/spe_autoimport/prompts/extraction-examples-v1.json`. The fixtures use the
-same strict response schema as runtime requests and carry a prompt version.
-They cover exact current/previous mapping, investment/disposal distinctions,
-ambiguous mobile/immobile labels, unknown numbered accounts, uncertain OCR
-prefixes, absent candidates, previous/current-only mismatch, ambiguous amounts
-and total/detail overlap. Synthetic IDs in these examples are never evidence
-for a real import.
+The active compact prompt and response schema are defined in
+`src/spe_autoimport/extraction.py` as `_COMPACT_INSTRUCTIONS` and
+`_COMPACT_SCHEMA`. The older `extraction-v1.md` prompt and its examples remain
+available for compatibility with the legacy response-validation helpers; they
+are not included in compact semantic requests.
 
 The Windows Docling preview, candidate row inspection, and live API verification
 status are recorded in `doc/task-005-evaluation.md`.
@@ -371,14 +396,41 @@ text still needs review.
 The repeatable OCR fixture at
 `tests/fixtures/scanned-agro-office-page-2.pdf` is a one-page raster rendering
 of page 2 from `tests/data/abschluesse/Agro-Office.pdf`. The fixture contains no
-embedded text characters. With the local Docling models installed, real OCR
-recognizes the `Jahresrechnung 01.01.2018-31.12.2018` header and retains page 1
-provenance for its text and table evidence. The OCR integration test uses this
-fixture by default and runs as part of the focused suite; run it on its own with:
+embedded text characters. The integration tests reuse Docling output and
+schema-validated API responses in `artifacts/`; they still run reconstruction,
+mapping, response validation and assertions every time. If a required artifact
+is missing or the PDF has changed, the corresponding Docling conversion or live
+API call runs automatically. A missing API response therefore requires
+`API_KEY_SPE` and incurs API usage. API responses are cached by request content,
+model, reasoning effort and schema, excluding the random request ID.
+
+Run the focused task 005 and 014 tests, including the OCR check, from the project
+root:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_docling_ocr_integration.py"
+.\.venv\Scripts\python.exe -m unittest tests.test_extraction tests.test_llm_adapter tests.test_task005_integration tests.test_task014_integration tests.test_docling_ocr_integration tests.test_integration_cache -v
 ```
+
+Set either flag to `1` to repeat only that expensive operation even when its
+artifact exists; unset flags to reuse matching artifacts:
+
+```powershell
+$env:SPE_RUN_DOCLING_INTEGRATION = "1" # Repeat Docling conversion/OCR.
+$env:SPE_RUN_API_INTEGRATION = "1"     # Repeat live API calls.
+.\.venv\Scripts\python.exe -m unittest tests.test_task005_integration tests.test_task014_integration tests.test_docling_ocr_integration -v
+Remove-Item Env:SPE_RUN_DOCLING_INTEGRATION, Env:SPE_RUN_API_INTEGRATION
+```
+
+Use `.venv-wsl/bin/python` with equivalent environment variables under WSL.
+Each PDF uses `artifacts/test-cache/<PDF-name>-<content-hash>/`, with a
+PDF-named Docling artifact, an `api/` directory of PDF-named request/response
+artifacts and a PDF-named task 005 result. The content hash separates different
+PDFs with the same filename. The synthetic task 014 smoke test has its own
+`provider-smoke/` directory.
+
+The cache contains extracted source text and model responses, so it remains in
+the Git-ignored `artifacts/` directory; it persists locally across test runs but
+is not shared by Git. Credentials are not stored in the cache.
 
 The fixture represents one scanned statement page. Docling does not provide a
 per-character OCR confidence score, so ambiguous source text still requires

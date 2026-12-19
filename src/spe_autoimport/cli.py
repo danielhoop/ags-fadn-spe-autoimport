@@ -143,7 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
     extract_parser.add_argument("--farm-id", required=True)
     extract_parser.add_argument("--financial-year", required=True, type=int)
     extract_parser.add_argument("--output", required=True, type=Path)
-    extract_parser.add_argument("--max-rows-per-request", type=int, default=40)
+    extract_parser.add_argument("--max-rows-per-request", type=int, default=30)
     extract_parser.add_argument("--max-request-bytes", type=int, default=750_000)
     return parser
 

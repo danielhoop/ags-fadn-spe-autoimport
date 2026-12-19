@@ -1918,8 +1918,95 @@
         "review_reasons": []
       },
       "python_expected": {
-        "feature": "P410_1042_65100",
+        "feature": "P410_1100_82110",
         "mapping_entry_ref": "/approximate/9",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-11",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Finanzierungstätigkeit",
+        "row": "Definanzierung: Tilgung Fremdkapital",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/11"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-11:label",
+          "synthetic:approximate-entry-11:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-11",
+            "account_nr": null,
+            "raw_label": "Definanzierung: Tilgung Fremdkapital",
+            "section_heading": "Finanzierungstätigkeit",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-11:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-11",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-11:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-11:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-11",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-11:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/11",
+            "candidate_entry_refs": [
+              "/approximate/11"
+            ],
+            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Definanzierung: Tilgung Fremdkapital.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P410_1082_65100",
+        "mapping_entry_ref": "/approximate/11",
         "needs_review": false
       }
     },
@@ -1928,7 +2015,7 @@
       "prompt_version": "financial-observation-extraction/v1",
       "input": {
         "section": "Finanzierungstätigkeit",
-        "row": "Definanzierung: Tilgung Fremdkapital",
+        "row": "Auszahlungen ins Privatvermögen",
         "column": {
           "role": "current",
           "year": 2018,
@@ -1958,7 +2045,7 @@
           {
             "observation_id": "obs-approximate-entry-10",
             "account_nr": null,
-            "raw_label": "Definanzierung: Tilgung Fremdkapital",
+            "raw_label": "Auszahlungen ins Privatvermögen",
             "section_heading": "Finanzierungstätigkeit",
             "column_header": "Berichtsjahr 2018",
             "column_role": "current",
@@ -1993,7 +2080,7 @@
             "candidate_entry_refs": [
               "/approximate/10"
             ],
-            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Definanzierung: Tilgung Fremdkapital.",
+            "match_reason": "Synthetic heading and row label support Finanzierungstätigkeit: Auszahlungen ins Privatvermögen.",
             "row_kind": "detail",
             "needs_review": false,
             "review_reasons": [],
@@ -2005,8 +2092,182 @@
         "review_reasons": []
       },
       "python_expected": {
-        "feature": "P410_1082_65100",
+        "feature": "P410_1100_82510",
         "mapping_entry_ref": "/approximate/10",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-12",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Privat",
+        "row": "Privatverbrauch",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/12"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-12:label",
+          "synthetic:approximate-entry-12:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-12",
+            "account_nr": null,
+            "raw_label": "Privatverbrauch",
+            "section_heading": "Privat",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-12:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-12",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-12:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-12:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-12",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-12:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/12",
+            "candidate_entry_refs": [
+              "/approximate/12"
+            ],
+            "match_reason": "The source label identifies Privatverbrauch.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P100_1100_62000",
+        "mapping_entry_ref": "/approximate/12",
+        "needs_review": false
+      }
+    },
+    {
+      "case_id": "approximate-entry-13",
+      "prompt_version": "financial-observation-extraction/v1",
+      "input": {
+        "section": "Privat",
+        "row": "Privates Nebeneinkommen",
+        "column": {
+          "role": "current",
+          "year": 2018,
+          "raw": "100.00"
+        },
+        "approximate_entry_refs": [
+          "/approximate/13"
+        ],
+        "source_ids": [
+          "synthetic:approximate-entry-13:label",
+          "synthetic:approximate-entry-13:amount"
+        ]
+      },
+      "response": {
+        "mapping_version": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "software": {
+          "detected_software": "Synthetic fixture",
+          "candidates": [],
+          "evidence_source_ids": [
+            "synthetic:software"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        "column_classifications": [],
+        "observations": [
+          {
+            "observation_id": "obs-approximate-entry-13",
+            "account_nr": null,
+            "raw_label": "Privates Nebeneinkommen",
+            "section_heading": "Privat",
+            "column_header": "Berichtsjahr 2018",
+            "column_role": "current",
+            "year": 2018,
+            "raw_amount": "100.00",
+            "normalized_amount": "100.00",
+            "source_refs": [
+              {
+                "source_id": "synthetic:approximate-entry-13:label",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-13",
+                "column_id": "label",
+                "cell_id": "synthetic:approximate-entry-13:label",
+                "item_ref": "#/tables/0"
+              },
+              {
+                "source_id": "synthetic:approximate-entry-13:amount",
+                "document_id": "synthetic-doc",
+                "page_id": "synthetic-doc:page:0001",
+                "table_id": "synthetic-table",
+                "row_id": "row-approximate-entry-13",
+                "column_id": "col-current",
+                "cell_id": "synthetic:approximate-entry-13:amount",
+                "item_ref": "#/tables/0"
+              }
+            ],
+            "mapping_method": "approximate",
+            "mapping_entry_refs": [],
+            "proposed_entry_ref": "/approximate/13",
+            "candidate_entry_refs": [
+              "/approximate/13"
+            ],
+            "match_reason": "The source label identifies Privates Nebeneinkommen.",
+            "row_kind": "detail",
+            "needs_review": false,
+            "review_reasons": [],
+            "suspected_overlap_ids": []
+          }
+        ],
+        "diagnostics": [],
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "python_expected": {
+        "feature": "P450_1110_31000",
+        "mapping_entry_ref": "/approximate/13",
         "needs_review": false
       }
     }

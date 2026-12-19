@@ -59,7 +59,10 @@ entry references, so leave `mapping_entry_refs` empty for exact observations.
 ## Route B: no leading account number
 
 Only for rows without a leading number may you propose a candidate from the full
-APPROXIMATE list. Use row label, enclosing section heading and table context;
+APPROXIMATE list. Each candidate may include aliases: alternative labels for
+the same candidate and entry_ref, not separate candidates. Match an alias only
+when the source context supports the same financial meaning. Use row label,
+enclosing section heading and table context;
 compare financial meaning, not just shared words. A heading `Investitionen` and
 row `Mobile Sachanlagen` can support `Investitionen: Mobile Sachanlagen`.
 Investment and disposal are different events. Mobile and immobile assets are

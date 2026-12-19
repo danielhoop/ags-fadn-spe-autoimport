@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +25,8 @@ from spe_autoimport.contracts import (
 )
 from spe_autoimport.extraction import (
     ExtractionResponseError,
+    _is_detail_section,
+    _aggregate_nearby_exclusions,
     build_extraction_requests,
     classify_with_header_fallback,
     extract_tables,
@@ -32,7 +36,8 @@ from spe_autoimport.extraction import (
     validate_extraction_response,
 )
 from spe_autoimport.llm import StructuredResponse, StructuredResponseError
-from spe_autoimport.mapping import MappingCatalog
+from spe_autoimport.openai_adapter import _input_payload
+from spe_autoimport.mapping import MappingCatalog, MappingReferenceError
 
 
 def _source(source_id: str, row: str, column: str) -> SourceReference:
@@ -86,6 +91,462 @@ class CompactExtractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.catalog = MappingCatalog.load_authoritative()
+
+    def test_multiple_tables_pack_and_respect_row_and_byte_limits(self) -> None:
+        raw = [_raw_table(("", "Berichtsjahr 2018"), (f"{1000 + i} Account", str(i)))
+               for i in range(3)]
+        tables = reconstruct_compact_tables({"document": {"tables": raw}}, 2018)
+        def requests(**limits):
+            return build_extraction_requests(
+                tables, import_id="import-1", farm_id="farm-1", reporting_year=2018,
+                catalog=self.catalog, **limits,
+            )
+
+        packed = requests(max_rows=3)
+        self.assertEqual(len(packed), 1)
+        self.assertEqual(len(packed[0].input_data["documents"]), 3)
+        split = requests(max_rows=2)
+        self.assertEqual([sum(len(d["rows"]) for d in r.input_data["documents"]) for r in split], [2, 1])
+        byte_limit = max(len(render_extraction_prompt(r).encode("utf-8")) for r in requests(max_rows=1))
+        byte_split = requests(max_rows=3, max_input_bytes=byte_limit)
+        self.assertEqual(len(byte_split), 3)
+        for request in byte_split:
+            self.assertLessEqual(len(render_extraction_prompt(request).encode("utf-8")), byte_limit)
+
+    def test_repeated_unresolved_headers_are_requested_once_per_exact_string(self) -> None:
+        raw = [_raw_table(("", header), ("1000 Kasse", "10.00"))
+               for header in ("Betrag", "Betrag", "betrag")]
+        tables = reconstruct_compact_tables({"document": {"tables": raw}}, 2018)
+        def response(request):
+            unresolved = request.input_data["unresolved_columns"]
+            self.assertEqual(len(unresolved), 1)
+            return {"column_classifications": [{
+                "column_id": unresolved[0]["column_id"], "role": "unknown", "year": None,
+                "evidence_source_ids": [unresolved[0]["evidence"][0]["source_id"]],
+                "method": "llm", "needs_review": True, "review_reasons": ["Ambiguous."],
+            }], "needs_review": True, "review_reasons": ["Ambiguous."]}
+        provider = FakeProvider(response)
+        result = extract_tables(tables, import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertTrue(all(c.role is ColumnRole.UNKNOWN for c in result.column_classifications))
+        for table, classification in zip(tables, result.column_classifications):
+            self.assertEqual(classification.evidence_source_ids,
+                             table.columns[1].classification.evidence_source_ids)
+
+    def test_numbered_rows_are_mapped_without_semantic_calls(self) -> None:
+        table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
+            ("", "Berichtsjahr 2018", "Vorjahr 2017"), ("1000 Kasse", "12.50", "9.00"),
+            extra_rows=(("999999 Unknown", "5.00", "4.00"),),
+        )]}}, 2018)[0]
+        provider = FakeProvider()
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertEqual(provider.requests, [])
+        known = [item for item in result.observations if item.account_nr == "1000"]
+        unknown = [item for item in result.observations if item.account_nr == "999999"]
+        self.assertEqual(len(known), 2)
+        self.assertTrue(all(item.mapping_method is MappingMethod.ACCOUNT for item in known))
+        self.assertTrue(all(item.mapping_method is MappingMethod.UNMATCHED and item.needs_review for item in unknown))
+
+    def test_semantic_request_excludes_numbered_rows(self) -> None:
+        table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
+            ("", "Berichtsjahr 2018"), ("1000 Kasse", "12.50"),
+            extra_rows=(("999999 Unknown", "5.00"), ("Gap one", ""), ("Gap two", ""),
+                        ("Gap three", ""), ("Mobile Sachanlagen", "25.00")),
+        )]}}, 2018)[0]
+        provider = FakeProvider()
+        with self.assertRaises(AssertionError):
+            extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                           catalog=self.catalog, provider=provider)
+        self.assertEqual(len(provider.requests), 1)
+        lines = provider.requests[0].input_data["lines"]
+        self.assertIn("Mobile Sachanlagen", lines)
+        self.assertNotIn("1000 Kasse", lines)
+        self.assertNotIn("999999 Unknown", lines)
+
+    def test_aggregate_lookahead_excludes_three_previous_rows_but_not_the_fourth(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Keep this row", "7.00"),
+            extra_rows=(("Uebriger betrieblicher Aufwand", "6.00"),
+                        ("Aufwand Geschaeftsimmobilien", "5.00"),
+                        ("Fremdpachtzins Geschaeftsimmobilien", "4.00"),
+                        ("6002 Pacht/Miete betriebliche Gebaeude", "3.00"),
+                        ("Gap one", ""), ("Gap two", ""), ("Gap three", ""),
+                        ("Investitionen", ""), ("Mobile Sachanlagen", "12.50")))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        def respond(request):
+            lines = request.input_data["lines"]
+            self.assertIn("Keep this row 7.00", lines)
+            self.assertIn("Investitionen", lines)
+            self.assertIn("Mobile Sachanlagen 12.50", lines)
+            for omitted in ("Uebriger betrieblicher Aufwand", "Aufwand Geschaeftsimmobilien",
+                            "Fremdpachtzins Geschaeftsimmobilien", "6002"):
+                self.assertNotIn(omitted, lines)
+            return {"matches": [
+                {"row": 1, "feature": None, "candidates": [], "kind": "unknown", "reason": "No match."},
+                {"row": 3, "feature": "P410_1041_33000", "candidates": ["P410_1041_33000"],
+                 "kind": "detail", "reason": "Mobile investment."}]}
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=FakeProvider(respond))
+        self.assertTrue(any(item.account_nr == "6002" for item in result.observations))
+        diagnostic = next(d for d in result.diagnostics if d.code == "aggregate_lookahead_excluded")
+        self.assertEqual(len(diagnostic.details["excluded_rows"]), 6)
+
+    def test_aggregate_lookahead_respects_page_boundaries_and_table_order(self) -> None:
+        first = _raw_table(("", "Berichtsjahr 2018"), ("Earlier", "10.00"))
+        second = _raw_table(("", "Berichtsjahr 2018"), ("1000 Kasse", "10.00"))
+        first["self_ref"] = "#/tables/0"
+        second["self_ref"] = "#/tables/1"
+        second["prov"] = [{"page_no": 3}]
+        tables = reconstruct_compact_tables({"document": {"tables": [first, second]}}, 2018)
+        self.assertEqual(_aggregate_nearby_exclusions(tables), {})
+        second["prov"] = [{"page_no": 2}]
+        tables = reconstruct_compact_tables({"document": {"tables": [first, second]}}, 2018)
+        self.assertEqual(_aggregate_nearby_exclusions(tables), {tables[0].rows[0].row_id: tables[1].rows[0].row_id})
+
+    def test_aggregate_lookbehind_excludes_three_rows_but_not_fourth(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("1000 Kasse", "5.00"),
+                         extra_rows=(("After one", "1.00"), ("After two", "2.00"),
+                                     ("After three", "3.00"), ("After four", "4.00")))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        excluded = _aggregate_nearby_exclusions((table,))
+        self.assertEqual(set(excluded), {row.row_id for row in table.rows[1:4]})
+        self.assertTrue(all(row_id == table.rows[0].row_id for row_id in excluded.values()))
+        self.assertNotIn(table.rows[4].row_id, excluded)
+
+    def test_aggregate_lookbehind_does_not_cross_pages(self) -> None:
+        first = _raw_table(("", "Berichtsjahr 2018"), ("1000 Kasse", "10.00"))
+        second = _raw_table(("", "Berichtsjahr 2018"), ("Later", "10.00"))
+        first["self_ref"] = "#/tables/0"
+        second["self_ref"] = "#/tables/1"
+        second["prov"] = [{"page_no": 3}]
+        tables = reconstruct_compact_tables({"document": {"tables": [first, second]}}, 2018)
+        self.assertEqual(_aggregate_nearby_exclusions(tables), {})
+        second["prov"] = [{"page_no": 2}]
+        tables = reconstruct_compact_tables({"document": {"tables": [first, second]}}, 2018)
+        self.assertEqual(_aggregate_nearby_exclusions(tables), {tables[1].rows[0].row_id: tables[0].rows[0].row_id})
+
+    def test_embedded_number_is_not_treated_as_leading_account(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"),
+                         ("Jahresgewinn 2999 Jahresgewinn", "70.00 70.00"))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        self.assertEqual(_aggregate_nearby_exclusions((table,)), {})
+
+    def test_compact_semantic_request_preserves_context_and_local_evidence(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"),
+                         ("Investitionen", "", ""),
+                         extra_rows=(("Mobile Sachanlagen", "12.50", "9.00"),))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        def respond(request):
+            self.assertEqual(request.prompt_version, "approximate-matching/v2")
+            self.assertIn("Investitionen", request.input_data["lines"])
+            self.assertIn("Mobile Sachanlagen 12.50", request.input_data["lines"])
+            self.assertNotIn("9.00", request.input_data["lines"])
+            self.assertNotIn("%current%", request.input_data["lines"])
+            self.assertNotIn("/approximate/", str(request.input_data))
+            mapping_path = Path(__file__).parents[1] / "data" / "account_mapping.json"
+            mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
+            self.assertTrue(mapping["sign_rules"])
+            self.assertNotIn(b"sign_rules", _input_payload(request))
+            self.assertNotIn("sign_rules", request.instructions)
+            self.assertNotIn("sign_rules", json.dumps(dict(request.output_schema)))
+            self.assertLess(len(render_extraction_prompt(request).encode("utf-8")), 8000)
+            return {"matches": [{"row": 2, "feature": "P410_1041_33000",
+                                 "candidates": ["P410_1041_33000"],
+                                 "kind": "detail", "reason": "Investment in mobile assets."}]}
+        provider = FakeProvider(respond)
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        current = next(item for item in result.observations if item.column_role is ColumnRole.CURRENT)
+        self.assertEqual(current.mapping_entry_refs, ("/approximate/1",))
+        self.assertEqual(str(current.normalized_amount), "12.50")
+        self.assertTrue(current.source_refs)
+        self.assertFalse(any(item.column_role is ColumnRole.PREVIOUS for item in result.observations))
+
+    def test_previous_only_values_become_context_without_amounts(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"),
+                         ("Investitionen", "", "77.00"),
+                         extra_rows=(("Mobile Sachanlagen", "12.50", "91.00"),))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        def respond(request):
+            self.assertEqual(request.input_data["lines"],
+                             "1 Investitionen\n2 Mobile Sachanlagen 12.50")
+            return {"matches": [{"row": 2, "feature": "P410_1041_33000",
+                                 "candidates": ["P410_1041_33000"],
+                                 "kind": "detail", "reason": "Mobile investment."}]}
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=FakeProvider(respond))
+        self.assertEqual(len(result.observations), 1)
+        self.assertEqual(result.observations[0].raw_amount, "12.50")
+
+    def test_previous_only_table_needs_no_semantic_call(self) -> None:
+        table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
+            ("", "Vorjahr 2017"), ("Mobile Sachanlagen", "19.00"))]}}, 2018)[0]
+        provider = FakeProvider()
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertEqual(provider.requests, [])
+        self.assertEqual(result.observations, ())
+
+    def test_compact_batches_pack_tables_and_keep_context_at_boundaries(self) -> None:
+        raw = [_raw_table(("", "Berichtsjahr 2018"), ("Investitionen", ""),
+                          extra_rows=tuple((f"Position {index}", "1.00") for index in range(20)))
+               for _ in range(2)]
+        tables = reconstruct_compact_tables({"document": {"tables": raw}}, 2018)
+        def respond(request):
+            lines = request.input_data["lines"].splitlines()
+            return {"matches": [{"row": int(line.split(" ", 1)[0]), "feature": None,
+                                 "candidates": [], "kind": "unknown", "reason": "No match."}
+                                for line in lines if line.endswith(" 1.00")]}
+        provider = FakeProvider(respond)
+        result = extract_tables(tables, import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider, max_rows=30)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertIn("--- next table ---", provider.requests[0].input_data["lines"])
+        self.assertIn("Investitionen", provider.requests[1].input_data["context"])
+        self.assertEqual(len(result.observations), 40)
+        self.assertTrue(all(item.needs_review for item in result.observations))
+
+    def test_page_headers_skip_appendix_without_stopping_later_statements(self) -> None:
+        tables = []
+        for page, label in [(1, "First statement"), (2, "Appendix detail"), (3, "Later statement")]:
+            raw = _raw_table(("", "Berichtsjahr 2018"), (label, "1.00"))
+            raw["prov"] = [{"page_no": page}]
+            raw["self_ref"] = f"#/tables/{page}"
+            tables.append(raw)
+        texts = [{"label": "page_header", "text": text, "prov": [{"page_no": page}]}
+                 for page, text in [(1, "Bilanz"), (2, "Jahresrechnung: Anhang"), (3, "Geldflussrechnung")]]
+        compact = reconstruct_compact_tables({"document": {"tables": tables, "texts": texts}}, 2018)
+        def respond(request):
+            lines = request.input_data["lines"]
+            self.assertIn("First statement", lines)
+            self.assertIn("Later statement", lines)
+            self.assertNotIn("Appendix detail", lines)
+            return {"matches": [{"row": int(line.split(" ", 1)[0]), "feature": None,
+                "candidates": [], "kind": "unknown", "reason": "No match."}
+                for line in lines.splitlines() if line.endswith(" 1.00")]}
+        provider = FakeProvider(respond)
+        result = extract_tables(compact, import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertEqual(len(provider.requests), 1)
+        diagnostic = next(item for item in result.diagnostics if item.code == "detail_section_skipped")
+        self.assertEqual(diagnostic.details["page_ids"], ["document-1:page:00002"])
+
+    def test_detail_page_headings_support_three_languages_and_unknown_pages(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Account", "1.00"))
+        def table_with_header(header):
+            artifact = {"document": {"tables": [raw], "texts": [
+                {"label": "page_header", "text": header, "prov": [{"page_no": 2}]}]}}
+            return reconstruct_compact_tables(artifact, 2018)[0]
+        for heading in ("Jahresrechnung: Anhang", "Kennzahlen: Gesch\u00e4ftsjahr",
+                        "Annexe aux comptes annuels", "Bilan : Ratios financiers",
+                        "Allegato ai conti annuali", "Indici di bilancio"):
+            with self.subTest(heading=heading):
+                self.assertTrue(_is_detail_section(table_with_header(heading)))
+        for heading in ("Bilan", "Bilancio", "Tableau des flux de tr\u00e9sorerie", "Rendiconto finanziario", ""):
+            with self.subTest(heading=heading):
+                self.assertFalse(_is_detail_section(table_with_header(heading)))
+
+    def test_inventory_directory_and_cumulative_depreciation_in_three_languages(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"), ("Equipment", "12.00", "9.00"))
+        for heading in (
+            "Verzeichnis Anlageinventar Gesch\u00e4ftsjahr 2007",
+            "Anlageinventar",
+            "\u00dcbersicht \u00fcber die kumulierten Abschreibesummen",
+            "R\u00e9pertoire des immobilisations",
+            "Liste des immobilisations",
+            "Inventaire des immobilisations",
+            "Amortissements cumul\u00e9s",
+            "Cumul des amortissements",
+            "Elenco delle immobilizzazioni",
+            "Inventario delle immobilizzazioni",
+            "Ammortamenti cumulati",
+            "Cumulo degli ammortamenti",
+        ):
+            with self.subTest(heading=heading):
+                artifact = {"document": {"tables": [raw], "texts": [
+                    {"label": "page_header", "text": heading, "prov": [{"page_no": 2}]}]}}
+                self.assertTrue(_is_detail_section(reconstruct_compact_tables(artifact, 2018)[0]))
+
+    def test_appendix_with_clear_comparative_columns_is_retained(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"),
+                         ("Relevant statement", "12.00", "9.00"))
+        artifact = {"document": {"tables": [raw], "texts": [
+            {"label": "page_header", "text": "Jahresrechnung: Anhang", "prov": [{"page_no": 2}]}]}}
+        table = reconstruct_compact_tables(artifact, 2018)[0]
+        self.assertFalse(_is_detail_section(table))
+
+    def test_stop_after_all_current_features_are_captured(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Mobile Sachanlagen", "12.00"),
+                         extra_rows=(("A later line", "20.00"),))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Mobile Sachanlagen", "feature_nr": "F1"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "F1",
+                "candidates": ["F1"], "kind": "detail", "reason": "Matched."}]})
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider, max_rows=1)
+        self.assertEqual(len(provider.requests), 1)
+        self.assertEqual(len(result.observations), 1)
+        self.assertTrue(any(item.code == "approximate_features_complete" for item in result.diagnostics))
+
+    def test_approximate_requests_continue_when_a_feature_is_missing(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("First", "12.00"),
+                         extra_rows=(("Second", "20.00"),))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "First", "feature_nr": "F1"},
+                {"text": "Missing", "feature_nr": "F2"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            def respond(request):
+                if "First" in request.input_data["lines"]:
+                    return {"matches": [{"row": 1, "feature": "F1", "candidates": ["F1"],
+                                         "kind": "detail", "reason": "Matched."}]}
+                return {"matches": [{"row": 1, "feature": None, "candidates": [],
+                                     "kind": "unknown", "reason": "No match."}]}
+            provider = FakeProvider(respond)
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider, max_rows=1)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertFalse(any(item.code == "approximate_features_complete" for item in result.diagnostics))
+
+    def test_inactive_approximate_entry_is_not_sent_or_used(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Active", "12.00"))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Active", "feature_nr": "F1"},
+                {"text": "Disabled", "feature_nr": "F2", "active": False}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            def respond(request):
+                self.assertEqual([entry["feature"] for entry in request.input_data["mapping"]], ["F1"])
+                return {"matches": [{"row": 1, "feature": "F1", "candidates": ["F1"],
+                                     "kind": "detail", "reason": "Matched."}]}
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=FakeProvider(respond))
+        self.assertEqual(result.observations[0].mapping_entry_refs, ("/approximate/0",))
+
+    def test_compact_semantic_retains_omitted_value_for_review(self) -> None:
+        table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
+            ("", "Berichtsjahr 2018"), ("Mobile Sachanlagen", "12.50"))]}}, 2018)[0]
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=FakeProvider(lambda request: {"matches": []}))
+        observation = result.observations[0]
+        self.assertEqual(observation.raw_amount, "12.50")
+        self.assertEqual(observation.mapping_method, MappingMethod.UNMATCHED)
+        self.assertTrue(observation.needs_review)
+        self.assertTrue(any("omitted" in reason for reason in observation.review_reasons))
+
+    def test_sign_rules_route_negative_approximate_and_keep_positive_and_zero(self) -> None:
+        for raw_amount, feature, transformed, expected_amount in (
+            ("-4.50", "P410_1081_33000", True, "4.50"),
+            ("(4.50)", "P410_1081_33000", True, "4.50"),
+            ("4.50-", "P410_1081_33000", True, "4.50"),
+            ("4.50", "P410_1041_33000", False, "4.50"),
+            ("0.00", "P410_1041_33000", False, "0.00"),
+        ):
+            with self.subTest(amount=raw_amount):
+                raw = _raw_table(("", "Berichtsjahr 2018"), ("Investitionen in mobilen Sachanlagen", raw_amount))
+                table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+                def respond(request):
+                    self.assertNotIn("sign_rules", request.input_data)
+                    return {"matches": [{"row": 1, "feature": "P410_1041_33000",
+                        "candidates": ["P410_1041_33000"], "kind": "detail", "reason": "Mobile investment."}]}
+                result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                        catalog=self.catalog, provider=FakeProvider(respond))
+                observation = result.observations[0]
+                entry = self.catalog.approximate_entry(observation.proposed_entry_ref)
+                self.assertEqual(entry.feature_nr, feature)
+                self.assertEqual(str(observation.normalized_amount), expected_amount)
+                self.assertEqual(observation.raw_amount, raw_amount)
+                self.assertEqual(any(d.code == "sign_rule_applied" for d in result.diagnostics), transformed)
+                if transformed:
+                    diagnostic = next(d for d in result.diagnostics if d.code == "sign_rule_applied")
+                    self.assertEqual(diagnostic.details["source_feature"], "P410_1041_33000")
+                    self.assertEqual(diagnostic.details["target_feature"], feature)
+                    self.assertEqual(diagnostic.details["source_amount"], "-4.50")
+                    self.assertEqual(diagnostic.details["target_amount"], "4.50")
+                    self.assertIn(diagnostic.details["source_mapping_ref"], observation.candidate_entry_refs)
+                self.catalog.validate_extraction_response(result)
+
+    def test_sign_rule_routes_numbered_account_and_validates_target_provenance(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("1093 Investitionen Maschinen", "-5.00"))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        provider = FakeProvider()
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        observation = result.observations[0]
+        self.assertEqual(provider.requests, [])
+        self.assertEqual(observation.account_nr, "1093")
+        self.assertEqual(observation.mapping_method, MappingMethod.ACCOUNT)
+        self.assertEqual(self.catalog.approximate_entry(observation.mapping_entry_refs[0]).feature_nr,
+                         "P410_1081_33000")
+        self.assertEqual(str(observation.normalized_amount), "5.00")
+        self.assertEqual(observation.raw_amount, "-5.00")
+        self.assertTrue(any(d.code == "sign_rule_applied" for d in result.diagnostics))
+        self.catalog.validate_extraction_response(result)
+        altered = replace(observation, normalized_amount="6.00")
+        with self.assertRaises(MappingReferenceError):
+            self.catalog.validate_extraction_response(replace(result, observations=(altered,)))
+
+    def test_sign_transformed_match_counts_for_target_not_source_completion(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Investment A", "-5.00"),
+                         extra_rows=(("Investment B", "8.00"),))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Investment", "feature_nr": "P410_1041_33000"},
+                {"text": "Disposal", "feature_nr": "P410_1081_33000"}],
+                "sign_rules": [{"source_feature_segment": "P410_1041_", "when": "negative",
+                                "target_feature_segment": "P410_1081_"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "P410_1041_33000",
+                "candidates": ["P410_1041_33000"], "kind": "detail", "reason": "Investment."}]})
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider, max_rows=1)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertEqual([catalog.approximate_entry(o.proposed_entry_ref).feature_nr for o in result.observations],
+                         ["P410_1081_33000", "P410_1041_33000"])
+        validate_json(result.to_dict(), "extraction-response")
+        catalog.validate_extraction_response(result)
+
+    def test_sign_rule_missing_target_is_unmatched_for_review(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Investment", "-5.00"))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({"accounts": [], "approximate": [
+                {"text": "Investment", "feature_nr": "P410_1041_33000"},
+                {"text": "Disabled disposal", "feature_nr": "P410_1081_33000", "active": False}],
+                "sign_rules": [{"source_feature_segment": "P410_1041_", "when": "negative",
+                                "target_feature_segment": "P410_1081_"}]}), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "P410_1041_33000",
+                "candidates": ["P410_1041_33000"], "kind": "detail", "reason": "Investment."}]})
+            result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                    catalog=catalog, provider=provider)
+        self.assertIsNone(result.observations[0].proposed_entry_ref)
+        self.assertEqual(result.observations[0].mapping_entry_refs, ())
+        self.assertEqual(str(result.observations[0].normalized_amount), "-5.00")
+        self.assertTrue(result.observations[0].needs_review)
+        self.assertTrue(any(d.code == "sign_rule_target_unavailable" for d in result.diagnostics))
+        catalog.validate_extraction_response(result)
+
+    def test_compact_semantic_rejects_invented_feature(self) -> None:
+        table = reconstruct_compact_tables({"document": {"tables": [_raw_table(
+            ("", "Berichtsjahr 2018"), ("Mobile Sachanlagen", "12.50"))]}}, 2018)[0]
+        provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "invented",
+            "candidates": ["invented"], "kind": "detail", "reason": "Invented."}]})
+        with self.assertRaises(ExtractionResponseError):
+            extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                           catalog=self.catalog, provider=provider)
 
     def test_docling_reconstructs_kasse_row_and_keeps_source_coordinates(self) -> None:
         raw = _raw_table(
@@ -555,10 +1016,9 @@ class CompactExtractionTests(unittest.TestCase):
             (table,), import_id="synthetic-import", farm_id="synthetic-farm",
             reporting_year=2018, catalog=self.catalog, provider=provider,
         )
-        self.assertEqual(len(provider.requests), 1)
-        self.assertEqual(provider.requests[0].prompt_version, "financial-observation-extraction/v1")
+        self.assertEqual(len(provider.requests), 0)
         self.assertEqual(len(result.observations), 2)
-        self.assertFalse(result.needs_review)
+        self.assertTrue(result.software.needs_review)
         self.assertEqual(
             {item.column_role for item in result.observations},
             {ColumnRole.CURRENT, ColumnRole.PREVIOUS},
@@ -609,6 +1069,9 @@ class CompactExtractionTests(unittest.TestCase):
             }
 
         current_request, current_data = run("Berichtsjahr 2018", "current", 2018, False)
+        candidates = current_request.input_data["approximate"]
+        matched = [candidate for candidate in candidates if "Investitionen in mobilen Sachanlagen" in candidate["aliases"]]
+        self.assertEqual([candidate["entry_ref"] for candidate in matched], ["/approximate/1"])
         current = validate_extraction_response(current_data, current_request, self.catalog).observations[0]
         self.assertEqual(current.mapping_method, MappingMethod.APPROXIMATE)
         self.assertEqual(current.proposed_entry_ref, "/approximate/1")
