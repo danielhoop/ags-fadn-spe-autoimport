@@ -17,8 +17,11 @@ from spe_autoimport.contracts import (
     CompactColumn,
     CompactRow,
     CompactTable,
+    ContractValidationError,
+    ImportResult,
     ExtractionResponse,
     MappingMethod,
+    RowKind,
     SourceReference,
     load_schema,
     validate_json,
@@ -91,6 +94,94 @@ class CompactExtractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.catalog = MappingCatalog.load_authoritative()
+
+    def test_active_path_flags_total_detail_overlap_across_tables(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({
+                "accounts": [{"acc_nr": "1000", "feature_nr": "F1"},
+                             {"acc_nr": "1000", "feature_nr": "F1", "type": "previous"}],
+                "approximate": [{"text": "Summary", "feature_nr": "F1"}],
+            }), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            detail = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"),
+                                ("1000 Detail", "10.00", "9.00"))
+            summary = _raw_table(("", "Berichtsjahr 2018"), ("Summary", "30.00"))
+            summary["self_ref"] = "#/tables/1"
+            summary["prov"] = [{"page_no": 3}]
+            tables = reconstruct_compact_tables({"document": {"tables": [detail, summary]}}, 2018)
+            for kind in ("total", "subtotal", "detail"):
+                with self.subTest(kind=kind):
+                    provider = FakeProvider(lambda request: {"matches": [{
+                        "row": 1, "feature": "F1", "candidates": ["F1"],
+                        "kind": kind, "reason": "Synthetic summary.",
+                    }]})
+                    result = extract_tables(tables, import_id="i", farm_id="f", reporting_year=2018,
+                                            catalog=catalog, provider=provider)
+                    current = [o for o in result.observations if o.column_role is ColumnRole.CURRENT]
+                    previous = next(o for o in result.observations if o.column_role is ColumnRole.PREVIOUS)
+                    self.assertEqual(len(current), 2)
+                    self.assertFalse(previous.suspected_overlap_ids)
+                    self.assertEqual([str(o.normalized_amount) for o in current], ["10.00", "30.00"])
+                    for item in current:
+                        other = next(o for o in current if o is not item)
+                        self.assertEqual(bool(item.suspected_overlap_ids), kind != "detail")
+                        if kind != "detail":
+                            self.assertTrue(item.needs_review)
+                            self.assertTrue(set(item.suspected_overlap_ids) <= set(other.source_ids))
+                            self.assertTrue(item.mapping_entry_refs)
+                    if kind != "detail":
+                        self.assertTrue(result.needs_review)
+                        with self.assertRaises(ContractValidationError):
+                            ImportResult(import_id="i", mapping=catalog.identity, status="succeeded",
+                                         software=result.software, features=(), observations=result.observations,
+                                         diagnostics=result.diagnostics, needs_review=False)
+
+    def test_active_numbered_totals_are_flagged_without_model_calls(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "mapping.json"
+            path.write_text(json.dumps({
+                "accounts": [{"acc_nr": account, "feature_nr": "F1"}
+                             for account in ("1000", "1001")], "approximate": [],
+            }), encoding="utf-8")
+            catalog = MappingCatalog.load(path)
+            for label, kind in (
+                ("Total Aktiven", RowKind.TOTAL), ("Summe Aktiven", RowKind.TOTAL),
+                ("Totale attivi", RowKind.TOTAL), ("Somme des actifs", RowKind.TOTAL),
+                ("Zwischensumme", RowKind.SUBTOTAL), ("Zwischentotal Aktiven", RowKind.SUBTOTAL),
+                ("Sous-total actifs", RowKind.SUBTOTAL), ("Subtotale attivi", RowKind.SUBTOTAL),
+                ("TotalEnergies Forderung", RowKind.DETAIL), ("Kasse", RowKind.DETAIL),
+            ):
+                with self.subTest(label=label):
+                    detail = _raw_table(("", "Berichtsjahr 2018", "Vorjahr 2017"),
+                                        ("1001 Detail", "10.00", "9.00"))
+                    summary = _raw_table(("", "Berichtsjahr 2018"), (f"1000 {label}", "30.00"))
+                    summary["self_ref"] = "#/tables/1"
+                    summary["prov"] = [{"page_no": 3}]
+                    tables = reconstruct_compact_tables({"document": {"tables": [detail, summary]}}, 2018)
+                    provider = FakeProvider()
+                    result = extract_tables(tables, import_id="i", farm_id="f", reporting_year=2018,
+                                            catalog=catalog, provider=provider)
+                    self.assertFalse(provider.requests)
+                    total = next(o for o in result.observations if o.account_nr == "1000")
+                    other = next(o for o in result.observations
+                                 if o.account_nr == "1001" and o.column_role is ColumnRole.CURRENT)
+                    previous = next(o for o in result.observations if o.column_role is ColumnRole.PREVIOUS)
+                    self.assertEqual(total.row_kind, kind)
+                    self.assertFalse(previous.suspected_overlap_ids)
+                    self.assertEqual(str(total.normalized_amount), "30.00")
+                    self.assertTrue(total.mapping_entry_refs)
+                    for item, target in ((total, other), (other, total)):
+                        self.assertEqual(bool(item.suspected_overlap_ids), kind is not RowKind.DETAIL)
+                        if kind is not RowKind.DETAIL:
+                            self.assertTrue(item.needs_review)
+                            self.assertTrue(set(item.suspected_overlap_ids) <= set(target.source_ids))
+                    if kind is not RowKind.DETAIL:
+                        self.assertTrue(result.needs_review)
+                        with self.assertRaises(ContractValidationError):
+                            ImportResult(import_id="i", mapping=catalog.identity, status="succeeded",
+                                         software=result.software, features=(), observations=result.observations,
+                                         diagnostics=result.diagnostics, needs_review=False)
 
     def test_multiple_tables_pack_and_respect_row_and_byte_limits(self) -> None:
         raw = [_raw_table(("", "Berichtsjahr 2018"), (f"{1000 + i} Account", str(i)))

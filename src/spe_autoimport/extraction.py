@@ -1418,7 +1418,7 @@ def extract_tables(
                     column_role=role, year=year, raw_amount=cell.raw_text, normalized_amount=amount,
                     source_refs=tuple(dict.fromkeys((*label_refs, *cell.source_refs))),
                     mapping_method=MappingMethod.ACCOUNT if refs else MappingMethod.UNMATCHED,
-                    mapping_entry_refs=refs, row_kind=RowKind.DETAIL,
+                    mapping_entry_refs=refs, row_kind=_numbered_row_kind(label),
                     needs_review=bool(reasons), review_reasons=tuple(reasons),
                 ))
         if unnumbered:
@@ -1467,7 +1467,61 @@ def extract_tables(
             column_classifications=(), observations=(), diagnostics=(), needs_review=True,
             review_reasons=("No compact table rows were available for extraction.",),
         )
-    return merge_extraction_responses(chunks)
+    return _flag_total_overlaps(merge_extraction_responses(chunks), catalog)
+
+
+def _numbered_row_kind(label: str) -> RowKind:
+    """Recognize explicit summary prefixes, never infer them from account codes.
+
+    Prefixes use whole words so ordinary names such as TotalEnergies remain
+    details. This deliberately leaves unlabeled or OCR-damaged totals unresolved.
+    """
+    text = _LEADING_ACCOUNT.sub("", label, count=1).strip().casefold()
+    if re.match(r"^(?:zwischentotal|zwischensumme|subtotal|subtotale|sous[ -]total)\b", text):
+        return RowKind.SUBTOTAL
+    if re.match(r"^(?:total|totale|summe|somme|gesamttotal|gesamtsumme)\b", text):
+        return RowKind.TOTAL
+    return RowKind.DETAIL
+
+
+def _flag_total_overlaps(response: ExtractionResponse, catalog: MappingCatalog) -> ExtractionResponse:
+    """Mark possible alternate representations after all local/model rows merge.
+
+    Feature and period membership are evidence of risk, not proof that a total
+    contains a particular detail. Do not infer components from amount equality
+    or remove values. Cross-table/document totals are intentionally included.
+    """
+    entries = {entry.entry_ref: entry for entry in (*catalog.accounts, *catalog.approximate)}
+    groups: dict[tuple[str, ColumnRole, int | None], list[Observation]] = {}
+    for item in response.observations:
+        if item.normalized_amount is None or item.column_role not in {ColumnRole.CURRENT, ColumnRole.PREVIOUS}:
+            continue
+        features = {entries[ref].feature_nr for ref in item.mapping_entry_refs if ref in entries}
+        for feature in features:
+            groups.setdefault((feature, item.column_role, item.year), []).append(item)
+    links: dict[str, set[str]] = {}
+    for items in groups.values():
+        for total in items:
+            if total.row_kind not in {RowKind.TOTAL, RowKind.SUBTOTAL}:
+                continue
+            for other in items:
+                if total.observation_id == other.observation_id:
+                    continue
+                links.setdefault(total.observation_id, set()).update(other.source_ids)
+                links.setdefault(other.observation_id, set()).update(total.source_ids)
+    if not links:
+        return response
+    reason = "A total or subtotal may overlap other observations mapped to the same feature and period; do not combine without review."
+    observations = tuple(
+        replace(item, needs_review=True,
+                review_reasons=tuple(dict.fromkeys((*item.review_reasons, reason))),
+                suspected_overlap_ids=tuple(dict.fromkeys((*item.suspected_overlap_ids,
+                                                         *sorted(links[item.observation_id])))))
+        if item.observation_id in links else item
+        for item in response.observations
+    )
+    return replace(response, observations=observations, needs_review=True,
+                   review_reasons=tuple(dict.fromkeys((*response.review_reasons, reason))))
 
 
 def merge_extraction_responses(chunks: Sequence[ExtractionResponse]) -> ExtractionResponse:
