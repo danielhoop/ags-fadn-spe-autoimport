@@ -163,7 +163,7 @@
             }
           },
           "503": {
-            "description": "Concurrency saturated; Retry-After is seconds",
+            "description": "Service is unavailable or concurrency is saturated; Retry-After is seconds when present",
             "content": {
               "application/json": {
                 "schema": {
@@ -691,6 +691,7 @@
               "unprocessable_document",
               "processing_timeout",
               "saturated",
+              "not_ready",
               "conversion_failed",
               "provider_failed",
               "internal_error"

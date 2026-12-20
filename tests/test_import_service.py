@@ -109,17 +109,23 @@ class ServiceTests(unittest.TestCase):
         artifact = {"status": "succeeded", "document": {"tables": [
             _raw_table(("", "Berichtsjahr 2018"), ("1000 Cash", "12.30"))]}}
         class Converter:
+            def __init__(self):
+                self.workspaces = []
+
             def convert(self, request, output, **kwargs):
                 self.documents = request.documents
+                self.workspaces.append(Path(output).parent)
                 Path(output).write_text(json.dumps(artifact), encoding="utf-8")
                 return output
         with TemporaryDirectory() as directory:
             mapping = Path(directory) / "mapping.json"
             mapping.write_text(json.dumps({"accounts": [{"acc_nr": "1000", "feature_nr": "F"}],
                                            "approximate": []}), encoding="utf-8")
+            work_root = Path(directory) / "work"
             converter = Converter()
             provider = Provider([])
-            service = ImportService(converter, provider, catalog=MappingCatalog.load(mapping))
+            service = ImportService(converter, provider, catalog=MappingCatalog.load(mapping),
+                                    work_root=work_root)
             request = ImportRequest(ImportMetadata("i", "f", 2018), ("first.pdf", "second.pdf"))
             result = service.run(request)
             self.assertEqual(converter.documents, request.documents)
@@ -135,3 +141,7 @@ class ServiceTests(unittest.TestCase):
             artifact["document"]["tables"] = []
             with self.assertRaisesRegex(ValueError, "no usable"):
                 service.run(request)
+            self.assertEqual(len(converter.workspaces), 4)
+            self.assertTrue(all(path.parent == work_root.resolve() for path in converter.workspaces))
+            self.assertTrue(all(not path.exists() for path in converter.workspaces))
+            self.assertEqual(list(work_root.iterdir()), [])

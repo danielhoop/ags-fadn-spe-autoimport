@@ -1,8 +1,12 @@
 """SAIMo ASGI transport and Windows service entry point."""
 
 import asyncio
+import importlib.metadata
+import logging
 import os
 import threading
+import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,8 +21,14 @@ from spe_autoimport.batch import ImportBatchConfig, ImportBatchConverter
 from spe_autoimport.conversion import ConversionAdapter, ConversionConfig, ConversionError, ConversionTimedOut
 from spe_autoimport.http_upload import UploadError, receive_upload
 from spe_autoimport.llm import CorrectionExhausted, RequestStopped, StructuredResponseError
+from spe_autoimport.mapping import MappingCatalog, MappingLoadError
+from spe_autoimport.model_setup import _expected_manifest
 from spe_autoimport.openai_adapter import OpenAIAdapterError, OpenAIConfigurationError, OpenAIProvider
 from spe_autoimport.service import ImportConversionFailed, ImportService, NoUsableObservations
+
+# Uvicorn configures this logger hierarchy for the service entry point, so
+# operational INFO events reach its standard error handler in production.
+_LOGGER = logging.getLogger("uvicorn.error.spe_autoimport.http")
 
 
 @dataclass(frozen=True)
@@ -57,10 +67,13 @@ _ERRORS = {
 }
 
 
-def _error(status, message=None, headers=None, *, code=None):
+def _error(status, message=None, headers=None, *, code=None, request_id=None):
     default_code, default_message = _ERRORS[status]
+    response_headers = dict(headers or {})
+    if request_id is not None:
+        response_headers["X-Request-ID"] = request_id
     return JSONResponse({"code": code or default_code, "message": message or default_message},
-                        status_code=status, headers=headers)
+                        status_code=status, headers=response_headers)
 
 
 async def _wait_for_disconnect(receive):
@@ -83,9 +96,10 @@ async def _join_worker(worker):
 
 
 class ImportHttp:
-    def __init__(self, config, service):
+    def __init__(self, config, service, readiness_diagnostics=()):
         self.config = config
         self.service = service
+        self.readiness_diagnostics = tuple(readiness_diagnostics)
         self.active = {}
         self.closing = False
 
@@ -106,54 +120,101 @@ class ImportHttp:
 
     async def readiness(self, request):
         if self.service is None or self.closing:
-            return JSONResponse({"status": "unavailable"}, status_code=503)
+            details = list(self.readiness_diagnostics)
+            if self.closing:
+                details = ["The service is shutting down."]
+            return JSONResponse({"status": "unavailable", "diagnostics": details}, status_code=503)
         return JSONResponse({"status": "ready"})
 
     def unavailable(self):
         return _error(503, headers={"Retry-After": str(self.config.retry_after_seconds)})
 
     async def imports(self, request):
-        if self.service is None or self.closing or len(self.active) >= self.config.max_concurrent:
-            return self.unavailable()
+        request_id = str(uuid.uuid4())
+        request_started = time.perf_counter()
+        status = 500
         handler = asyncio.current_task()
+        if self.service is None or self.closing or len(self.active) >= self.config.max_concurrent:
+            if self.service is None:
+                message = "Service is not ready. Check GET /readyz for configuration diagnostics."
+                reply = _error(503, message, code="not_ready", request_id=request_id)
+            else:
+                reply = self.unavailable()
+                reply.headers["X-Request-ID"] = request_id
+            status = reply.status_code
+            _LOGGER.info("import_complete request_id=%s status=%s duration_ms=%.1f",
+                         request_id, status, (time.perf_counter() - request_started) * 1000)
+            return reply
         stop = threading.Event()
         self.active[handler] = stop
         try:
             with TemporaryDirectory(prefix="spe-http-", dir=self.config.work_root) as directory:
+                upload_started = time.perf_counter()
                 upload, import_request = await receive_upload(request, Path(directory), self.config)
-                return await self.process(request, upload, import_request, stop)
+                _LOGGER.info("import_stage request_id=%s stage=upload status=ok duration_ms=%.1f",
+                             request_id, (time.perf_counter() - upload_started) * 1000)
+                reply = await self.process(request, upload, import_request, stop, request_id)
+                status = reply.status_code
+                return reply
         except ClientDisconnect:
             # The transport is already gone.
+            status = 499
             return Response(status_code=499)
         except asyncio.CancelledError:
             if self.closing:
-                return self.unavailable()
+                reply = self.unavailable()
+                reply.headers["X-Request-ID"] = request_id
+                status = reply.status_code
+                return reply
             raise
         except UploadError as exc:
-            return _error(exc.status, str(exc))
+            status = exc.status
+            return _error(exc.status, str(exc), request_id=request_id)
         except NoUsableObservations:
-            return _error(422)
+            status = 422
+            return _error(422, "No usable accounting observations were found. Check document quality and table content.", request_id=request_id)
         except (ConversionTimedOut, RequestStopped):
-            return _error(504)
+            status = 504
+            return _error(504, request_id=request_id)
         except (ImportConversionFailed, ConversionError):
-            return _error(500, "Document conversion failed.", code="conversion_failed")
+            status = 500
+            return _error(500, "Document conversion failed. Check that Docling and its local model assets are installed; rerun .\\scripts\\setup-windows.cmd if needed.", code="conversion_failed", request_id=request_id)
         except (OpenAIAdapterError, CorrectionExhausted, StructuredResponseError):
-            return _error(502)
+            status = 502
+            return _error(502, "OpenAI extraction failed. Verify API_KEY_SPE, outbound connectivity, project access and gpt-6-luna availability.", request_id=request_id)
         except Exception:
             # Errors from conversion and extraction can contain raw evidence.
-            return _error(500)
+            status = 500
+            return _error(500, "Import processing failed. Check the redacted server log using X-Request-ID.", request_id=request_id)
         finally:
             del self.active[handler]
+            _LOGGER.info("import_complete request_id=%s status=%s duration_ms=%.1f",
+                         request_id, status, (time.perf_counter() - request_started) * 1000)
 
-    async def process(self, request, upload, import_request, stop):
+    async def process(self, request, upload, import_request, stop, request_id):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.config.timeout_seconds
 
         def run():
-            upload.validate_media(stop)
+            validation_started = time.perf_counter()
+            validation_status = "ok"
+            try:
+                upload.validate_media(stop)
+            except Exception:
+                validation_status = "failed"
+                raise
+            finally:
+                _LOGGER.info("import_stage request_id=%s stage=media_validation status=%s duration_ms=%.1f",
+                             request_id, validation_status,
+                             (time.perf_counter() - validation_started) * 1000)
             if stop.is_set():
                 raise RequestStopped("Import cancelled")
-            result = self.service.run(import_request, cancellation_event=stop)
+            def report_timing(stage, duration_ms, stage_status):
+                _LOGGER.info("import_stage request_id=%s stage=%s status=%s duration_ms=%.1f",
+                             request_id, stage, stage_status, duration_ms)
+
+            result = self.service.run(import_request, cancellation_event=stop,
+                                      timing_callback=report_timing)
             return result.to_client_json(include_evidence=True)
 
         worker = asyncio.create_task(asyncio.to_thread(run))
@@ -167,8 +228,9 @@ class ImportHttp:
                 disconnect.result()
                 return Response(status_code=499)
             if worker in done and loop.time() < deadline:
-                return Response(worker.result(), media_type="application/json")
-            return _error(504)
+                return Response(worker.result(), media_type="application/json",
+                                headers={"X-Request-ID": request_id})
+            return _error(504, request_id=request_id)
         finally:
             stop.set()
             disconnect.cancel()
@@ -180,20 +242,49 @@ def create_app(*, config=None, service=None):
     config = config or HttpConfig()
     if config.work_root is not None:
         config.work_root.mkdir(parents=True, exist_ok=True)
+    readiness_diagnostics = []
     if service is None:
+        project_root = Path(__file__).resolve().parents[2]
+        artifacts_path = Path(os.getenv("SPE_DOCLING_ARTIFACTS_PATH", project_root / "docling-models"))
+        mapping_path = Path(os.getenv("SPE_MAPPING_PATH", project_root / "data" / "account_mapping.json"))
+        try:
+            importlib.metadata.version("docling")
+            importlib.import_module("docling")
+        except Exception:
+            readiness_diagnostics.append("Docling is not installed. Run .\\scripts\\setup-windows.cmd from the repository root.")
+        try:
+            importlib.import_module("onnxruntime")
+        except Exception:
+            readiness_diagnostics.append("ONNX Runtime is not installed. Run .\\scripts\\setup-windows.cmd from the repository root.")
+        try:
+            catalog = MappingCatalog.load(mapping_path)
+        except MappingLoadError as exc:
+            readiness_diagnostics.append(f"Account mapping is unavailable: {exc}. Set SPE_MAPPING_PATH to a valid mapping file.")
+            catalog = None
+        try:
+            assets_ready = _expected_manifest(artifacts_path) is not None
+        except (OSError, importlib.metadata.PackageNotFoundError):
+            assets_ready = False
+        if not assets_ready:
+            readiness_diagnostics.append(
+                f"Docling model assets are missing or incomplete at {artifacts_path}. Run .\\scripts\\setup-windows.cmd."
+            )
         try:
             provider = OpenAIProvider()
-        except OpenAIConfigurationError:
+        except OpenAIConfigurationError as exc:
+            readiness_diagnostics.append(str(exc))
             provider = None
-        if provider is not None:
+        if provider is not None and catalog is not None and not readiness_diagnostics:
             converter = ConversionAdapter(ConversionConfig(
                 max_file_bytes=config.max_document_bytes, work_root=config.work_root,
-                artifacts_path=os.getenv("SPE_DOCLING_ARTIFACTS_PATH"),
+                artifacts_path=artifacts_path,
+                ocr_language=os.getenv("SPE_DOCLING_OCR_LANGUAGE", "iso:de"),
                 quiet_worker=True,
             ))
             service = ImportService(ImportBatchConverter(converter, config.batch_config()),
-                                    provider, timeout_seconds=config.timeout_seconds)
-    http = ImportHttp(config, service)
+                                    provider, catalog=catalog, timeout_seconds=config.timeout_seconds,
+                                    work_root=config.work_root)
+    http = ImportHttp(config, service, readiness_diagnostics)
     app = Starlette(routes=[
         Route("/v1/imports", http.imports, methods=["POST"]),
         Route("/healthz", http.health),
@@ -213,6 +304,7 @@ def main():
         timeout_seconds=float(os.getenv("SPE_HTTP_TIMEOUT_SECONDS", "600")),
         max_concurrent=int(os.getenv("SPE_HTTP_MAX_CONCURRENT", "1")),
         retry_after_seconds=int(os.getenv("SPE_HTTP_RETRY_AFTER_SECONDS", "1")),
+        work_root=Path(os.environ["SPE_HTTP_WORK_ROOT"]) if os.getenv("SPE_HTTP_WORK_ROOT") else None,
     )
     app = create_app(config=config)
 

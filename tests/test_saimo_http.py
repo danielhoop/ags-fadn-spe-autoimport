@@ -67,7 +67,8 @@ def app_for(tmp_path, converter=None, provider=None, **limits):
     config = HttpConfig(work_root=tmp_path / "work", **limits)
     service = ImportService(ImportBatchConverter(
         converter or TableConverter(), config.batch_config()), provider,
-        catalog=MappingCatalog.load(mapping), timeout_seconds=config.timeout_seconds)
+        catalog=MappingCatalog.load(mapping), timeout_seconds=config.timeout_seconds,
+        work_root=config.work_root)
     return create_app(config=config, service=service)
 
 
@@ -79,13 +80,20 @@ def assert_contract(response):
     }).validate(response.json())
 
 
-def test_ordered_pdf_and_image_success_and_review(tmp_path):
+def test_ordered_pdf_and_image_success_and_review(tmp_path, caplog):
+    caplog.set_level("INFO")
     with TestClient(app_for(tmp_path)) as client:
         assert client.get("/healthz").status_code == 200
         assert client.get("/readyz").status_code == 200
         docs = [("../first.pdf", pdf(), "application/pdf"), ("second.png", image("PNG"), "image/png")]
         response = client.post("/v1/imports", files=parts(*docs, order=["second.png", "../first.pdf"]))
         assert response.status_code == 200, response.text
+        request_id = response.headers["X-Request-ID"]
+        assert len(request_id) == 36
+        assert f"request_id={request_id}" in caplog.text
+        for stage in ("upload", "media_validation", "docling_conversion", "compact_table_reconstruction",
+                      "extraction_and_header_classification", "validation_and_aggregation"):
+            assert f"stage={stage}" in caplog.text
         assert_contract(response)
         assert "12.30" in response.text
         feature, savings = response.json()["feature_level"]
@@ -99,6 +107,7 @@ def test_ordered_pdf_and_image_success_and_review(tmp_path):
         assert "SECRET" not in partial.text
         failed = client.post("/v1/imports", files=parts(jpeg))
         assert failed.status_code == 500
+        assert failed.headers["X-Request-ID"]
         assert_contract(failed)
         assert "SECRET" not in failed.text
     assert not list((tmp_path / "work").iterdir())
@@ -149,8 +158,32 @@ def test_no_observations_and_unconfigured_readiness(tmp_path, monkeypatch):
     monkeypatch.delenv("API_KEY_SPE", raising=False)
     with TestClient(create_app()) as client:
         assert client.get("/healthz").status_code == 200
-        assert client.get("/readyz").status_code == 503
-        assert client.post("/v1/imports").status_code == 503
+        readiness = client.get("/readyz")
+        assert readiness.status_code == 503
+        assert any("API_KEY_SPE" in item for item in readiness.json()["diagnostics"])
+        response = client.post("/v1/imports")
+        assert response.status_code == 503
+        assert response.json()["code"] == "not_ready"
+        assert response.headers["X-Request-ID"]
+        assert_contract(response)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "expected"),
+    [
+        ("SPE_DOCLING_ARTIFACTS_PATH", "missing-model-cache", "Docling model assets"),
+        ("SPE_MAPPING_PATH", "missing-mapping.json", "Account mapping is unavailable"),
+    ],
+)
+def test_readiness_diagnoses_missing_local_configuration(tmp_path, monkeypatch, setting, value, expected):
+    monkeypatch.setenv("API_KEY_SPE", "readiness-check-placeholder")
+    configured_path = tmp_path / value
+    monkeypatch.setenv(setting, str(configured_path))
+
+    with TestClient(create_app()) as client:
+        response = client.get("/readyz")
+        assert response.status_code == 503
+        assert any(expected in item for item in response.json()["diagnostics"])
 
 
 def test_timeout_retains_slot_and_upload_during_cleanup(tmp_path):

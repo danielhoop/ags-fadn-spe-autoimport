@@ -33,10 +33,10 @@ An incomplete or changed cache is downloaded again. Setup does not install
 Python packages globally. First setup needs network access to the package
 index and model repository.
 
-Windows Server, from the repository root in PowerShell:
+Windows Server, from the repository root in Command Prompt or PowerShell:
 
 ```powershell
-.\scripts\setup-windows.ps1
+.\scripts\setup-windows.cmd
 ```
 
 The existing Linux setup script is retained at `scripts/setup-linux.sh`.
@@ -44,7 +44,7 @@ Linux setup and compatibility verification are deferred to the final Linux
 compatibility task.
 
 Python 3.13 must already be installed. To refresh already-downloaded models,
-rerun the Windows script with `-RefreshModels`. The root-level
+rerun the Windows script with `--refresh-models`. The root-level
 `/docling-models/` ignore rule keeps the model files out of version control.
 
 ## Convert the sample PDF
