@@ -9322,7 +9322,8 @@
 },
 {
 "text": "Privates Nebeneinkommen",
-"feature_nr": "P450_1110_31000"
+"aliases": ["Lohneinkommen"],
+"feature_nr": "P530_1120_13013"
 }
 ],
 "sign_rules": [
