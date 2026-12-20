@@ -198,7 +198,7 @@ class AuthoritativeMappingTests(unittest.TestCase):
                 self.assertEqual([entry.feature_nr for entry in entries], ["P530_1120_" + suffix])
                 self.assertFalse(self.catalog.lookup_account(account, "previous").entries)
 
-    def test_private_income_accounts_use_p530_features(self) -> None:
+    def test_private_income_accounts_use_configured_features(self) -> None:
         cases = (("2820", "current", "P530_1120_13013"),
                  ("2824", "current", "P530_1120_18300"))
         for account, period, feature in cases:
@@ -216,7 +216,7 @@ class AuthoritativeMappingTests(unittest.TestCase):
             "Einlagen aus dem Privatverm\u00f6gen": "P410_1100_82110",
             "Auszahlungen ins Privatverm\u00f6gen": "P410_1100_82510",
             "Privatverbrauch": "P100_1100_62000",
-            "Privates Nebeneinkommen": "P450_1110_31000",
+            "Privates Nebeneinkommen": "P530_1120_13013",
         }
         feature_extract = (Path(__file__).parent / "data" / "Merkmale_Extrakt.txt").read_text(encoding="utf-8")
         for text, feature in expected.items():
@@ -232,6 +232,7 @@ class AuthoritativeMappingTests(unittest.TestCase):
             "Aufnahme von anderen langfristigen Verbindlichkeiten": "P410_1042_65100",
             "R\u00fcckzahlungen von anderen langfristigen Verbindlichkeiten": "P410_1082_65100",
             "Einzahlungen aus dem Privatverm\u00f6gen": "P410_1100_82110",
+            "Lohneinkommen": "P530_1120_13013",
         }
         for alias, feature in expected.items():
             with self.subTest(alias=alias):
