@@ -1,4 +1,4 @@
-"""SAIMo ASGI transport and Windows service entry point."""
+"""Cross-platform SAIMo ASGI transport and service entry point."""
 
 import asyncio
 import importlib.metadata
@@ -178,7 +178,7 @@ class ImportHttp:
             return _error(504, request_id=request_id)
         except (ImportConversionFailed, ConversionError):
             status = 500
-            return _error(500, "Document conversion failed. Check that Docling and its local model assets are installed; rerun .\\scripts\\setup-windows.cmd if needed.", code="conversion_failed", request_id=request_id)
+            return _error(500, "Document conversion failed. Check that Docling and its local model assets are installed; run scripts/setup-linux.sh on Linux/WSL or scripts/setup-windows.cmd on Windows if needed.", code="conversion_failed", request_id=request_id)
         except (OpenAIAdapterError, CorrectionExhausted, StructuredResponseError):
             status = 502
             return _error(502, "OpenAI extraction failed. Verify API_KEY_SPE, outbound connectivity, project access and gpt-6-luna availability.", request_id=request_id)
@@ -251,11 +251,11 @@ def create_app(*, config=None, service=None):
             importlib.metadata.version("docling")
             importlib.import_module("docling")
         except Exception:
-            readiness_diagnostics.append("Docling is not installed. Run .\\scripts\\setup-windows.cmd from the repository root.")
+            readiness_diagnostics.append("Docling is not installed. Run scripts/setup-linux.sh on Linux/WSL or scripts/setup-windows.cmd on Windows from the repository root.")
         try:
             importlib.import_module("onnxruntime")
         except Exception:
-            readiness_diagnostics.append("ONNX Runtime is not installed. Run .\\scripts\\setup-windows.cmd from the repository root.")
+            readiness_diagnostics.append("ONNX Runtime is not installed. Run scripts/setup-linux.sh on Linux/WSL or scripts/setup-windows.cmd on Windows from the repository root.")
         try:
             catalog = MappingCatalog.load(mapping_path)
         except MappingLoadError as exc:
@@ -267,7 +267,7 @@ def create_app(*, config=None, service=None):
             assets_ready = False
         if not assets_ready:
             readiness_diagnostics.append(
-                f"Docling model assets are missing or incomplete at {artifacts_path}. Run .\\scripts\\setup-windows.cmd."
+                f"Docling model assets are missing or incomplete at {artifacts_path}. Run scripts/setup-linux.sh on Linux/WSL or scripts/setup-windows.cmd on Windows."
             )
         try:
             provider = OpenAIProvider()

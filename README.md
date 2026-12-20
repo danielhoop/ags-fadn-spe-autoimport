@@ -18,9 +18,10 @@ startup, limits, and response examples.
 - `scripts/constraints-py313.txt` pins the Docling runtime dependency versions
   for the supported Python 3.13 environment. `scripts/requirements.txt` applies
   these constraints during installation.
-- This task's supported setup and acceptance environment is Windows with Python
-  3.13. Linux and WSL compatibility are deferred to the final Linux
-  compatibility task; the existing Linux setup script is preserved.
+- Windows uses `.venv`; Linux and WSL setup use `.venv-wsl` so the
+  environments cannot overwrite one another. The [Linux compatibility
+  guide](doc/linux-compatibility.md) records setup instructions and current
+  verification status.
 
 ## Set up for first use
 
@@ -39,9 +40,8 @@ Windows Server, from the repository root in Command Prompt or PowerShell:
 .\scripts\setup-windows.cmd
 ```
 
-The existing Linux setup script is retained at `scripts/setup-linux.sh`.
-Linux setup and compatibility verification are deferred to the final Linux
-compatibility task.
+The Linux setup script at `scripts/setup-linux.sh` uses its own `.venv-wsl`.
+For Linux or WSL setup and startup, follow the [Linux compatibility guide](doc/linux-compatibility.md).
 
 Python 3.13 must already be installed. To refresh already-downloaded models,
 rerun the Windows script with `--refresh-models`. The root-level

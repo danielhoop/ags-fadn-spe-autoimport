@@ -80,6 +80,24 @@ def assert_contract(response):
     }).validate(response.json())
 
 
+def test_readiness_diagnostics_show_setup_commands_for_both_platforms(monkeypatch):
+    import importlib.metadata
+
+    version = importlib.metadata.version
+
+    def missing_docling(distribution):
+        if distribution == "docling":
+            raise importlib.metadata.PackageNotFoundError(distribution)
+        return version(distribution)
+
+    monkeypatch.setattr("spe_autoimport.http.importlib.metadata.version", missing_docling)
+    monkeypatch.delenv("API_KEY_SPE", raising=False)
+    app = create_app()
+    diagnostics = app.state.import_http.readiness_diagnostics
+    assert any("scripts/setup-linux.sh" in item for item in diagnostics)
+    assert any("scripts/setup-windows.cmd" in item for item in diagnostics)
+
+
 def test_ordered_pdf_and_image_success_and_review(tmp_path, caplog):
     caplog.set_level("INFO")
     with TestClient(app_for(tmp_path)) as client:

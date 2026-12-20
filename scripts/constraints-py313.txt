@@ -1,5 +1,6 @@
 # Resolved for CPython 3.13 and Docling 2.159.0 with the rapidocr extra.
-# Keep these pins in sync with pyproject.toml when updating Docling.
+# Also pins the pytest runner used by scripts/requirements-test.txt.
+# Keep the runtime pins in sync with pyproject.toml when updating Docling.
 accelerate==1.16.0
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -34,6 +35,7 @@ httpx2==2.18.1
 openai==3.73.0
 huggingface-hub==2.7.0
 idna==3.22
+iniconfig==2.3.1
 jinja2==3.1.6
 jiter==0.17.0
 jsonref==1.1.0
@@ -62,6 +64,7 @@ packaging==26.4
 pandas==3.1.2
 pillow==13.0.0
 pluggy==1.7.0
+pytest==9.2.0
 polyfactory==3.5.0
 protobuf==7.37.0
 psutil==7.2.2

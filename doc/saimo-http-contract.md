@@ -1,6 +1,6 @@
 # SAIMo HTTP import contract
 
-The [OpenAPI 3.1 contract](saimo-openapi.json) defines the Windows HTTP service. The service accepts PDF, PNG and JPEG uploads and uses the shared Python pipeline and authoritative account mapping. Run it on a protected network. SAIMo clients do not need credentials to call the service. The server reads `API_KEY_SPE` for its outbound OpenAI requests.
+The [OpenAPI 3.1 contract](saimo-openapi.json) defines the platform-neutral HTTP service. The service accepts PDF, PNG and JPEG uploads and uses the shared Python pipeline and authoritative account mapping. Run it on a protected network. SAIMo clients do not need credentials to call the service. The server reads `API_KEY_SPE` for its outbound OpenAI requests.
 
 ## Windows Server setup and startup
 
@@ -13,6 +13,49 @@ From the repository root in Command Prompt or PowerShell, one command creates `.
 ```
 
 Rerunning the command is safe. It reuses a model directory only when its versioned manifest and recorded file sizes are valid. Use `--refresh-models` to download again. Setup and runtime artifacts are Git-ignored. Do not use a WSL environment for this Windows virtual environment.
+
+## Linux and WSL setup and startup
+
+Use a Linux host with 64-bit CPython 3.13 and its `venv` support. Allow
+outbound HTTPS access to the configured Python package index and Hugging Face
+model repository during setup, and to `api.openai.com` during imports. Run the
+Linux setup script from the repository root:
+
+```bash
+bash scripts/setup-linux.sh
+```
+
+The script creates a Linux-only `.venv-wsl`, installs the constrained project
+dependencies, imports ONNX Runtime, and downloads or validates Docling and
+German RapidOCR model assets under `docling-models/`. Repeating the command
+reuses the cache only when the Docling version, required OCR files and recorded
+file sizes match. Use `bash scripts/setup-linux.sh --refresh-models` to fetch
+the assets again. The Linux virtual environment and model directory are
+project-local and Git-ignored; they are separate from the Windows `.venv`.
+
+Provision `API_KEY_SPE` in the service process environment or a deployment
+secret manager. For an interactive Bash session, export the key using your
+normal secret-entry method without placing it in shell history. Start the
+service from the repository root:
+
+```bash
+export API_KEY_SPE
+./.venv-wsl/bin/python -m spe_autoimport.http
+```
+
+The listener and service configuration use the same `SPE_HTTP_*`,
+`SPE_DOCLING_*`, and `SPE_MAPPING_PATH` variables described below. Keep the
+service on a protected network. The `spe-autoimport-http` executable is also
+installed in `.venv-wsl/bin/`.
+
+For WSL, use a Linux distribution with Python 3.13 and keep its checkout and
+`.venv-wsl` in the Linux filesystem. Do not reuse the Windows `.venv` from
+`/mnt/c` or copy a virtual environment between Windows and Linux. Windows
+applications can reach the WSL service through the WSL networking configuration
+provided by the installed WSL version; verify the chosen bind address and
+network exposure in that deployment.
+
+## Platform-neutral service configuration
 
 Provision `API_KEY_SPE` in the process environment or a deployment secret manager. For an interactive session, enter it without echoing:
 

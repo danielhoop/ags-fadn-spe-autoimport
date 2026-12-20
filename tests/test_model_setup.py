@@ -79,6 +79,27 @@ class ModelSetupTests(unittest.TestCase):
         self.assertFalse(reused)
         run_command.assert_called_once()
 
+    def test_huggingface_lock_files_do_not_invalidate_model_cache(self) -> None:
+        lock = self.models / "model" / ".cache" / "huggingface" / "download" / "weights.lock"
+
+        def downloader(command: list[str], *, check: bool) -> subprocess.CompletedProcess:
+            self._write_required_models(self.models)
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.touch()
+            return subprocess.CompletedProcess(command, 0)
+
+        model_setup.ensure_models(self.models, self.tools, run_command=downloader)
+        manifest_path = self.models / model_setup.MANIFEST_NAME
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        lock_path = lock.relative_to(self.models).as_posix()
+        self.assertNotIn(lock_path, manifest["files"])
+        manifest["files"][lock_path] = 0  # Manifest written by older versions.
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        lock.unlink()
+        with patch("spe_autoimport.model_setup.subprocess.run") as run_command:
+            self.assertTrue(model_setup.ensure_models(self.models, self.tools))
+        run_command.assert_not_called()
+
     def test_changed_size_ocr_model_is_replaced_before_new_manifest_is_written(self) -> None:
         def initial_downloader(
             command: list[str], *, check: bool

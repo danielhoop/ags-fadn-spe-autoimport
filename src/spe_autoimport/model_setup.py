@@ -25,6 +25,11 @@ class ModelSetupError(RuntimeError):
     """Raised when the Docling model download is incomplete or fails."""
 
 
+def _download_metadata(path: Path) -> bool:
+    parts = path.parts
+    return any(parts[index:index + 2] == (".cache", "huggingface") for index in range(len(parts) - 1))
+
+
 def _expected_manifest(model_directory: Path) -> dict[str, object] | None:
     manifest_path = model_directory / MANIFEST_NAME
     try:
@@ -44,14 +49,14 @@ def _expected_manifest(model_directory: Path) -> dict[str, object] | None:
         return None
 
     for relative_path, expected_size in files.items():
-        if (
-            not isinstance(relative_path, str)
-            or not isinstance(expected_size, int)
-            or expected_size <= 0
-        ):
+        if not isinstance(relative_path, str):
             return None
         relative = Path(relative_path)
         if relative.is_absolute() or ".." in relative.parts:
+            return None
+        if _download_metadata(relative):
+            continue
+        if not isinstance(expected_size, int) or expected_size <= 0:
             return None
         candidate = model_directory / relative
         try:
@@ -68,7 +73,7 @@ def _expected_manifest(model_directory: Path) -> dict[str, object] | None:
 def _file_inventory(model_directory: Path) -> dict[str, int]:
     inventory: dict[str, int] = {}
     for path in model_directory.rglob("*"):
-        if not path.is_file() or path.name.startswith(f"{MANIFEST_NAME}."):
+        if not path.is_file() or path.name.startswith(f"{MANIFEST_NAME}.") or _download_metadata(path.relative_to(model_directory)):
             continue
         try:
             inventory[path.relative_to(model_directory).as_posix()] = path.stat().st_size

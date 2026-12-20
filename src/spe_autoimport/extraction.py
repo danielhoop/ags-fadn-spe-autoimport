@@ -214,6 +214,7 @@ def _from_normalized_table(
             "row_span": cell.get("row_span", 1), "column_span": cell.get("column_span", 1),
             "raw_text": cell.get("raw_text", ""), "source_cell_ref": cell.get("source_cell_ref"),
             "column_header": cell.get("column_header"),
+            "bbox": cell.get("bbox"),
             "row_header": cell.get("row_header", False), "row_section": cell.get("row_section", False),
             "placement_source": cell.get("placement_source", "cell_indexes"),
         })
@@ -240,11 +241,63 @@ def _from_docling_table(
                 "column_span": _positive_int(cell.get("col_span"), 1),
                 "raw_text": cell.get("text") if isinstance(cell.get("text"), str) else "",
                 "source_cell_ref": cell.get("self_ref"), "column_header": cell.get("column_header"),
+                "bbox": cell.get("bbox"),
                 "row_header": cell.get("row_header") is True, "row_section": cell.get("row_section") is True,
                 "placement_source": "cell_indexes" if row is not None and col is not None else "unresolved",
             })
     return _assemble_table(records, table_id, document_id, page_ids, reporting_year,
                            alignment=None, original=raw_table)
+
+
+def _align_header_geometry(records: list[dict[str, Any]]) -> str | None:
+    """Correct uniquely supported header offsets without changing body placements."""
+    def interval(record):
+        bbox = record.get("bbox")
+        if not isinstance(bbox, Mapping):
+            return None
+        left, right = bbox.get("l"), bbox.get("r")
+        if isinstance(left, bool) or isinstance(right, bool) or not isinstance(left, (int, float)) or not isinstance(right, (int, float)) or right <= left:
+            return None
+        return left, right
+
+    body = [r for r in records if r.get("column_header") is not True and not r.get("row_header") and r.get("column_span") == 1 and isinstance(r.get("column_index"), int) and isinstance(r.get("row_index"), int) and interval(r)]
+    headers = [r for r in records if r.get("column_header") is True and r.get("raw_text", "").strip() and interval(r)]
+    proposals = []
+    ambiguous = False
+    ambiguous_headers = []
+    for header in headers:
+        a, b = interval(header)
+        counts: dict[int, set[int]] = {}
+        for cell in body:
+            c, d = interval(cell)
+            if max(0, min(b, d) - max(a, c)) >= 0.5 * min(b - a, d - c):
+                counts.setdefault(cell["column_index"], set()).add(cell["row_index"])
+        matches = [col for col, rows in counts.items() if len(rows) >= 2]
+        if len(matches) > 1 or (matches and header.get("column_span") != 1):
+            ambiguous = True
+            ambiguous_headers.append(header)
+        elif len(matches) == 1:
+            proposals.append((header, matches[0]))
+    changes = [(header, col) for header, col in proposals if col != header.get("column_index")]
+    if not changes and not ambiguous:
+        return None
+    targets = [col for _, col in proposals]
+    proposed_ids = {id(header) for header, _ in proposals}
+    for header in records:
+        if header.get("column_header") is not True or id(header) in proposed_ids:
+            continue
+        col = header.get("column_index")
+        if isinstance(col, int) and any(target in range(col, col + _positive_int(header.get("column_span"), 1)) for target in targets):
+            ambiguous = True
+    if ambiguous or len(proposals) < 2 or len(targets) != len(set(targets)):
+        for header, _ in proposals:
+            header["alignment_ambiguous"] = True
+        for header in ambiguous_headers:
+            header["alignment_ambiguous"] = True
+        return "Conflicting header geometry requires review."
+    for header, col in changes:
+        header["column_index"] = col
+    return "Header columns corrected using consistent body-cell geometry; verify source alignment."
 
 
 def _assemble_table(
@@ -259,6 +312,7 @@ def _assemble_table(
     table_reference = SourceReference(table_source_id, document_id=document_id,
                                       page_id=page_ids[0] if page_ids else None,
                                       table_id=table_id, item_ref=table_ref)
+    geometry_reason = _align_header_geometry(records)
     header_records = [item for item in records if item.get("column_header") is True]
     known_cols = sorted({item["column_index"] for item in records if isinstance(item.get("column_index"), int)})
     if not known_cols:
@@ -266,11 +320,13 @@ def _assemble_table(
     headers: dict[int, list[str]] = {index: [] for index in known_cols}
     for item in sorted(header_records, key=lambda cell: (cell.get("row_index") or 0, cell.get("column_index") or 0)):
         col = item.get("column_index")
-        if isinstance(col, int) and item["raw_text"].strip():
+        if isinstance(col, int) and item["raw_text"].strip() and not item.get("alignment_ambiguous"):
             for covered_col in range(col, col + _positive_int(item.get("column_span"), 1)):
                 headers.setdefault(covered_col, []).append(item["raw_text"].strip())
     header_ids = {item["cell_id"] for item in header_records}
     table_review_reasons: list[str] = []
+    if geometry_reason:
+        table_review_reasons.append(geometry_reason)
     alignment_data = alignment if isinstance(alignment, Mapping) else {}
     if alignment_data.get("needs_review") or any(item.get("placement_source") == "unresolved" for item in records):
         table_review_reasons.append("One or more cells have unresolved or uncertain row/column alignment.")
