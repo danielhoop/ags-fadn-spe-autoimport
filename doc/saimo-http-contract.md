@@ -77,27 +77,14 @@ The default listener is `127.0.0.1:8000`; keep it behind an appropriately restri
 
 Multi-page PDFs are accepted. Pages within each PDF are processed in their original order.
 
-Example (PowerShell curl.exe):
-
-```powershell
-curl.exe -X POST http://localhost:8000/v1/imports -F 'metadata={"import_id":"import-1","farm_id":"farm-1","financial_year":2024,"document_order":["second.png","first.pdf"]};type=application/json' -F 'documents=@first.pdf;type=application/pdf' -F 'documents=@second.png;type=image/png'
-```
-
-In this two-file request, `document_order` puts the PNG before the PDF, while
-the multipart file parts send the PDF first.
-
-One-document client smoke request (no service authentication header is needed):
-
-```powershell
-curl.exe -i -X POST http://localhost:8000/v1/imports `
-  -F 'metadata={"import_id":"pinus-2019","farm_id":"reviewed-farm-id","financial_year":2019,"document_order":["Pinus.pdf"]};type=application/json' `
-  -F 'documents=@tests/data/abschluesse/Pinus.pdf;type=application/pdf'
-```
+For a one-document smoke request in PowerShell or Linux, see the
+[quick smoke test](api-request-response.md#quick-smoke-test). No service
+authentication header is needed.
 
 For an ordered multi-file upload, send every file as a `documents` part and list
 the exact uploaded filenames in `document_order`. Clients can preserve order
 without relying on multipart arrival order. Set the caller's real import and
-farm identifiers; the example values are for a reviewed fixture only.
+farm identifiers for a real import.
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |

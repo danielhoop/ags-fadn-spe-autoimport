@@ -4,8 +4,9 @@ This local conversion slice accepts one PDF or an explicitly ordered PDF batch
 and invokes Docling's Python API. It retains the complete structured
 `DoclingDocument`, document boundaries, headings, tables, pages, and item
 provenance. The SAIMo HTTP service adds ordered PDF, PNG and JPEG uploads and
-returns final import JSON. See the [HTTP guide](doc/saimo-http-contract.md) for
-startup, limits, and response examples.
+returns final import JSON. See the [API request and response guide](doc/api-request-response.md)
+for a concise contract and examples, and the [HTTP guide](doc/saimo-http-contract.md)
+for startup and limits.
 
 ## Supported environment and dependency versions
 
