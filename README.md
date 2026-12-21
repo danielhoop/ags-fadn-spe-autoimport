@@ -163,10 +163,10 @@ references and the configured OCR language. Docling does not provide a
 per-character confidence score in this artifact, so OCR output still needs
 human review where the source is unclear.
 
-## OpenAI structured response provider
+## OpenAI response provider
 
 The provider-neutral port in `spe_autoimport.llm` accepts versioned
-instructions, compact JSON input, and an output JSON Schema. `OpenAIProvider`
+instructions, compact JSON input, an output schema and a response format. `OpenAIProvider`
 implements it with one stateless Responses API request per completion. It
 always selects `gpt-6-luna` with `reasoning.effort=high`; neither setting can be
 silently overridden. The model supports Responses, structured outputs, and
@@ -185,15 +185,17 @@ Remove-Variable secret
 ~~~
 
 The SDK setup is included in `scripts/requirements.txt`. Requests use the
-Responses API with a strict JSON Schema, `store=false`, no tools, and a separate
-developer message for instructions and user message for untrusted document
-data. Every returned body is checked against the complete application schema
-and domain contracts before it crosses the provider-neutral port. Because
-strict API schemas support a narrower JSON Schema subset, the provider sends a
-structural projection (resolving local references and omitting conditional and
-composition keywords); the full checked-in schema remains the authoritative
-local validator. API errors and invalid responses are surfaced without
-including credentials, document text, or returned values.
+Responses API with `store=false`, no tools, and separate developer instructions
+and untrusted user data. Header classification uses a strict API JSON Schema;
+the provider also validates the complete application schema locally. Since the
+API accepts a narrower schema subset, the provider projects the schema for the
+API while retaining the full local validator.
+
+Approximate matching requests JSONL text, one JSON object per source row. The
+provider extracts parseable objects, including from output-token-limited
+responses; the extraction layer validates each object and its mapping references
+before using it. API errors are surfaced without including credentials, document
+text, or returned values.
 
 The default request timeout is 300 seconds and concurrency limit is two.
 Timeouts cover capacity waits and the API call. The synchronous provider runs
@@ -363,11 +365,16 @@ to 30 ordered lines, with context-only lines and Python-classified current-year
 raw values. Previous-year-only lines provide context without their amounts;
 previous amounts are not sent or used for approximate mapping. They include feature numbers and labels (including aliases),
 but no source IDs, account catalog, few-shot examples or duplicate full schema.
-A small structured response identifies each value row and candidate feature;
-Python validates the result, retains raw amounts and source references locally,
-and checks mapping and period eligibility. A bounded amount of preceding text
-context is repeated when a table crosses a request boundary. A row exceeding the
-configured byte limit fails visibly. Unresolved periods and mappings require review.
+Each JSONL response record identifies a value row and candidate feature. Python
+validates records independently, retains raw amounts and source references locally,
+and checks mapping and period eligibility. New blocks and retries include up to
+eight preceding lines from the same table, within the configured byte limit;
+stable row numbers let Python discard repeat results for accepted rows. Missing
+or invalid rows are retried within a bounded attempt budget. If output reaches
+the token limit, usable records are kept and remaining targets are split into
+smaller requests. Unresolved rows remain unmatched for review. A single input
+row exceeding the configured byte limit fails visibly. Unresolved periods and
+mappings require review.
 Approximate matching stops sending batches once every distinct active current
 approximate feature has a validated match on a non-review source. Later rows are
 reported in an `approximate_features_complete` diagnostic. This intentionally
@@ -421,12 +428,12 @@ The repeatable OCR fixture at
 `tests/fixtures/scanned-agro-office-page-2.pdf` is a one-page raster rendering
 of page 2 from `tests/data/abschluesse/Agro-Office.pdf`. The fixture contains no
 embedded text characters. The integration tests reuse Docling output and
-schema-validated API responses in `artifacts/`; they still run reconstruction,
-mapping, response validation and assertions every time. If a required artifact
+API responses in `artifacts/`; they still run reconstruction, mapping, local
+response validation and assertions every time. If a required artifact
 is missing or the PDF has changed, the corresponding Docling conversion or live
 API call runs automatically. A missing API response therefore requires
 `API_KEY_SPE` and incurs API usage. API responses are cached by request content,
-model, reasoning effort and schema, excluding the random request ID.
+model, reasoning effort, schema and response format, excluding the random request ID.
 
 Run the focused task 005 and 014 tests, including the OCR check, from the project
 root:

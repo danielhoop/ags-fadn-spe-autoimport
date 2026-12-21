@@ -315,7 +315,7 @@ class OpenAIProvider(StructuredResponsePort):
         input_bytes = _input_payload(request)
         if len(input_bytes) > min(self.config.request_limit_bytes, _REQUEST_LIMIT):
             raise OpenAIRequestError(f"OpenAI request {request.request_id} exceeds the configured input size limit")
-        api_schema = _safe_schema(request.output_schema)
+        api_schema = _safe_schema(request.output_schema) if request.response_format == "json_schema" else None
         started = time.monotonic()
         deadline = started + float(timeout)
         self._acquire(cancellation_event, deadline, request.request_id)
@@ -341,7 +341,7 @@ class OpenAIProvider(StructuredResponsePort):
                             ),
                         },
                     ],
-                    text={
+                    text={"format": {"type": "text"}} if request.response_format == "jsonl" else {
                         "format": {
                             "type": "json_schema",
                             "name": "spe_autoimport_response",
@@ -392,6 +392,7 @@ class OpenAIProvider(StructuredResponsePort):
             if time.monotonic() > deadline:
                 raise OpenAITimeout(f"OpenAI request {request.request_id} exceeded {timeout:g} seconds")
             status = getattr(response, "status", "completed")
+            truncated = False
             if status != "completed":
                 details = getattr(response, "incomplete_details", None)
                 reason = (
@@ -399,19 +400,25 @@ class OpenAIProvider(StructuredResponsePort):
                     else getattr(details, "reason", None)
                 )
                 if reason == "max_output_tokens":
-                    raise OpenAIRequestError(
-                        f"OpenAI request {request.request_id} reached the output token limit; "
-                        "retry with fewer rows per request."
-                    )
-                if reason == "content_filter":
+                    if request.response_format == "jsonl":
+                        truncated = True
+                    else:
+                        raise OpenAIRequestError(
+                            f"OpenAI request {request.request_id} reached the output token limit; "
+                            "retry with fewer rows per request."
+                        )
+                elif reason == "content_filter":
                     raise OpenAIRequestError(
                         f"OpenAI request {request.request_id} was stopped by the API content filter."
                     )
-                raise OpenAIRequestError(
-                    f"OpenAI request {request.request_id} returned an incomplete response"
-                )
+                else:
+                    raise OpenAIRequestError(
+                        f"OpenAI request {request.request_id} returned an incomplete response"
+                    )
             output_text = getattr(response, "output_text", None)
-            if not isinstance(output_text, str) or not output_text:
+            if truncated and not isinstance(output_text, str):
+                output_text = ""
+            if not isinstance(output_text, str) or (not output_text and request.response_format != "jsonl"):
                 raise OpenAIRequestError(
                     f"OpenAI request {request.request_id} returned no structured JSON output"
                 )
@@ -420,19 +427,30 @@ class OpenAIProvider(StructuredResponsePort):
                 raise OpenAIRequestError(
                     f"OpenAI response for {request.request_id} exceeds the configured output size limit"
                 )
-            try:
-                response_data = json.loads(output_text)
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                raise StructuredResponseError(f"OpenAI request {request.request_id} returned invalid JSON") from None
-            if not isinstance(response_data, Mapping):
-                raise StructuredResponseError("OpenAI structured output must be a JSON object")
-            try:
-                jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response_data)
-            except jsonschema.ValidationError as exc:
-                path = ".".join(map(str, exc.absolute_path)) or "$"
-                raise StructuredResponseError(
-                    f"OpenAI output schema violation at {path}; response does not satisfy the full application schema"
-                ) from None
+            if request.response_format == "jsonl":
+                records = []
+                for line in output_text.splitlines():
+                    try:
+                        item = json.loads(line)
+                    except (ValueError, TypeError):
+                        continue
+                    if isinstance(item, Mapping):
+                        records.append(item)
+                response_data = {"matches": records, "_output_truncated": truncated}
+            else:
+                try:
+                    response_data = json.loads(output_text)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    raise StructuredResponseError(f"OpenAI request {request.request_id} returned invalid JSON") from None
+                if not isinstance(response_data, Mapping):
+                    raise StructuredResponseError("OpenAI structured output must be a JSON object")
+                try:
+                    jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response_data)
+                except jsonschema.ValidationError as exc:
+                    path = ".".join(map(str, exc.absolute_path)) or "$"
+                    raise StructuredResponseError(
+                        f"OpenAI output schema violation at {path}; response does not satisfy the full application schema"
+                    ) from None
 
             diagnostics = ProviderDiagnostics(
                 provider="openai-responses",

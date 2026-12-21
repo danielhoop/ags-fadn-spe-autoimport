@@ -12,14 +12,20 @@ the final result, after schema and authoritative mapping validation. For example
 600 (maximum 3600). A request scope shares cancellation and the remaining deadline
 across all header, semantic and correction requests. Conversion uses the same
 remaining batch budget with the production batch converter. Injected conversion
-ports must honor their own cancellation and timeout contract. Validation feedback
-includes the failed source row or schema path. Only invalid structured output is
-retryable; transport and cancellation failures escape. Exhaustion is terminal.
+ports must honor their own cancellation and timeout contract. Header validation
+failures can trigger a whole-request correction with feedback; exhausted header
+corrections fail explicitly. Approximate matching instead requests JSONL and
+validates each record independently. It keeps valid rows, retries missing or
+invalid rows with up to eight preceding lines from the same table, and splits
+remaining targets after an output-token limit. Unresolved rows are retained for
+review after bounded attempts. API transport failures, content-filter stops,
+cancellation and deadlines propagate instead of being retried as invalid rows.
 No observations or failed/partial conversion cannot become a successful import.
 Recoverable uncertainty retains observations and produces the existing partial,
 needs_review final contract. Supported deterministic values are never submitted
-for correction. Direct extraction calls retain their existing single-attempt
-contract; bounded correction belongs to the shared application service.
+for correction. Direct approximate extraction defaults to three attempts per row
+when its provider does not supply `max_attempts`; the shared application service
+uses its configured limit and deadline.
 
 Tasks 007 and 014 consistently require the OpenAI API. The application shares
 the cancellation event and remaining import deadline across fresh API requests,
@@ -33,9 +39,10 @@ Focused Windows verification:
 git diff --check
 ```
 
-129 tests passed; `git diff --check` passed. The CLI refuses an output path that
+At the time of the original task 007 verification, 129 tests passed and
+`git diff --check` passed. The CLI refuses an output path that
 would overwrite an input PDF. Pipeline tests cover invalid-feature correction,
-terminal exhaustion, and omitted matches retained for review.
+header correction exhaustion, and omitted matches retained for review.
 New service tests use an injected converter and provider; they
 do not establish real PDF conversion, live provider behavior, or accounting
 accuracy. Existing extraction and aggregation fixtures check mapping membership,

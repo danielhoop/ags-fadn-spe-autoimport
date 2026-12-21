@@ -113,6 +113,8 @@ class CachedOpenAIProvider:
                     "max_output_tokens": config.max_output_tokens,
                     "prompt_version": request.prompt_version, "instructions": request.instructions,
                     "input_data": dict(request.input_data), "output_schema": dict(request.output_schema)}
+        if request.response_format != "json_schema":
+            identity["response_format"] = request.response_format
         encoded = json.dumps(identity, sort_keys=True, ensure_ascii=False, allow_nan=False,
                              separators=(",", ":")).encode("utf-8")
         key = hashlib.sha256(encoded).hexdigest()
@@ -131,7 +133,8 @@ class CachedOpenAIProvider:
             cached = json.loads(artifact.read_text(encoding="utf-8"))
             if cached.get("request_sha256") != key:
                 raise ValueError(f"Cached API response identity mismatch: {artifact}")
-            jsonschema.Draft202012Validator(dict(request.output_schema)).validate(cached["response"])
+            if request.response_format == "json_schema":
+                jsonschema.Draft202012Validator(dict(request.output_schema)).validate(cached["response"])
             if "request" not in cached:
                 cached["request"] = identity
                 _write_json(artifact, cached)
@@ -140,7 +143,8 @@ class CachedOpenAIProvider:
         if self._provider is None:
             self._provider = self.provider_factory()
         response = self._provider.complete(request, **kwargs)
-        jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response.data)
+        if request.response_format == "json_schema":
+            jsonschema.Draft202012Validator(dict(request.output_schema)).validate(response.data)
         _write_json(artifact, {"request_sha256": key, "model": config.model,
                               "prompt_version": request.prompt_version, "request": identity,
                               "response": dict(response.data)})

@@ -1,4 +1,8 @@
 # Grobkonzept für puren SpE-Import
+
+Dieses Dokument beschreibt das ursprüngliche Grobkonzept. Die aktuelle
+Implementierung und das Verhalten bei Modellantworten und Wiederholungen sind
+in `README.md` und `doc/task007-validation.md` dokumentiert.
 - Prozess hat zur Verfügung:
   - Eine Liste mit 1 Mapping pro Fremd-Buchhaltungssoftware mit
   - Zuordnung [Software-Konto] à [ZA-BH Merkmal]

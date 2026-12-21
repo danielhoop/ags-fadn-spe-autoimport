@@ -7,6 +7,7 @@ import sys
 import threading
 import types
 import unittest
+from dataclasses import replace
 from typing import Any
 from unittest.mock import patch
 
@@ -287,6 +288,13 @@ class OpenAIAdapterTests(unittest.TestCase):
         self.assertNotIn(source, str(caught.exception))
         self.assertIn("output token limit", str(caught.exception))
         self.assertIn("fewer rows per request", str(caught.exception))
+
+    def test_jsonl_keeps_valid_records_from_truncated_response(self) -> None:
+        client = FakeClient('{"row":1}\nnot json\n{"row":2}\n{"row":',
+                            status="incomplete", incomplete_reason="max_output_tokens")
+        result = OpenAIProvider(client=client).complete(replace(request("input"), response_format="jsonl"))
+        self.assertEqual(result.data, {"matches": [{"row": 1}, {"row": 2}], "_output_truncated": True})
+        self.assertEqual(client.responses.calls[0]["text"], {"format": {"type": "text"}})
 
     def test_pending_request_cancellation_keeps_slot_until_cleanup(self) -> None:
         entered = threading.Event()

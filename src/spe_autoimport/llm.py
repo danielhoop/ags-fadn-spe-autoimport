@@ -47,8 +47,11 @@ class StructuredRequest:
     input_data: Mapping[str, Any]
     output_schema: Mapping[str, Any]
     request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    response_format: str = "json_schema"
 
     def __post_init__(self) -> None:
+        if self.response_format not in {"json_schema", "jsonl"}:
+            raise ContractValidationError("unsupported response format")
         for name in ("prompt_version", "instructions", "request_id"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():

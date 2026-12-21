@@ -1,5 +1,10 @@
 # Task 008: selected-source benchmark evidence
 
+The runs in this report predate the JSONL approximate-matching recovery change.
+They remain historical accounting evidence, not live verification of the
+current JSONL prompt, partial-output recovery or retry behavior. Re-run the
+relevant benchmarks to establish those results for the current request format.
+
 Review update: four corrupted German paraphrases were corrected and a fresh
 `python -m tests.task008_coverage --live-api` run passed all 19 synthetic cases.
 The separate reviewed Pinus page 8 investment case uses source-transcribed

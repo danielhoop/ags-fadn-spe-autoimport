@@ -495,10 +495,10 @@ class CompactExtractionTests(unittest.TestCase):
                 {"text": "Missing", "feature_nr": "F2"}]}), encoding="utf-8")
             catalog = MappingCatalog.load(path)
             def respond(request):
-                if "First" in request.input_data["lines"]:
+                if "Second" not in request.input_data["lines"]:
                     return {"matches": [{"row": 1, "feature": "F1", "candidates": ["F1"],
                                          "kind": "detail", "reason": "Matched."}]}
-                return {"matches": [{"row": 1, "feature": None, "candidates": [],
+                return {"matches": [{"row": 2, "feature": None, "candidates": [],
                                      "kind": "unknown", "reason": "No match."}]}
             provider = FakeProvider(respond)
             result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
@@ -517,8 +517,8 @@ class CompactExtractionTests(unittest.TestCase):
                 {"text": "Second", "feature_nr": "F2"}]}), encoding="utf-8")
             catalog = MappingCatalog.load(path)
             def respond(request):
-                feature = "F1" if "First" in request.input_data["lines"] else "F2"
-                return {"matches": [{"row": 1, "feature": feature, "candidates": [feature],
+                feature = "F2" if "Second" in request.input_data["lines"] else "F1"
+                return {"matches": [{"row": 2 if feature == "F2" else 1, "feature": feature, "candidates": [feature],
                                      "kind": "detail", "reason": "Matched."}]}
             provider = FakeProvider(respond)
             result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
@@ -537,7 +537,7 @@ class CompactExtractionTests(unittest.TestCase):
             path.write_text(json.dumps({"accounts": [], "approximate": [
                 {"text": "Asset", "feature_nr": "F1"}]}), encoding="utf-8")
             catalog = MappingCatalog.load(path)
-            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "F1",
+            provider = FakeProvider(lambda request: {"matches": [{"row": 2 if "Clear" in request.input_data["lines"] else 1, "feature": "F1",
                 "candidates": ["F1"], "kind": "detail", "reason": "Matched."}]})
             result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
                                     catalog=catalog, provider=provider, max_rows=1)
@@ -638,7 +638,7 @@ class CompactExtractionTests(unittest.TestCase):
                 "sign_rules": [{"source_feature_segment": "P410_1041_", "when": "negative",
                                 "target_feature_segment": "P410_1081_"}]}), encoding="utf-8")
             catalog = MappingCatalog.load(path)
-            provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "P410_1041_33000",
+            provider = FakeProvider(lambda request: {"matches": [{"row": 2 if "Investment B" in request.input_data["lines"] else 1, "feature": "P410_1041_33000",
                 "candidates": ["P410_1041_33000"], "kind": "detail", "reason": "Investment."}]})
             result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
                                     catalog=catalog, provider=provider, max_rows=1)
@@ -675,9 +675,51 @@ class CompactExtractionTests(unittest.TestCase):
             ("", "Berichtsjahr 2018"), ("Mobile Sachanlagen", "12.50"))]}}, 2018)[0]
         provider = FakeProvider(lambda request: {"matches": [{"row": 1, "feature": "invented",
             "candidates": ["invented"], "kind": "detail", "reason": "Invented."}]})
-        with self.assertRaises(ExtractionResponseError):
-            extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
-                           catalog=self.catalog, provider=provider)
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertIsNone(result.observations[0].proposed_entry_ref)
+        self.assertTrue(result.observations[0].needs_review)
+        self.assertEqual(len(provider.requests), 3)
+
+    def test_missing_row_retry_uses_preceding_context_and_keeps_first_result(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Position 1", "1.00"),
+                         extra_rows=tuple((f"Position {i}", "1.00") for i in range(2, 12)))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        def respond(request):
+            numbers = [int(line.split()[0]) for line in request.input_data["lines"].splitlines()]
+            if len(provider.requests) == 1:
+                numbers.remove(10)
+                reason = "Original"
+            else:
+                reason = "Retry"
+            return {"matches": [{"row": n, "feature": None, "candidates": [],
+                                  "kind": "unknown", "reason": reason} for n in numbers]}
+        provider = FakeProvider(respond)
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider)
+        self.assertEqual(len(provider.requests), 2)
+        self.assertEqual([int(line.split()[0]) for line in provider.requests[1].input_data["lines"].splitlines()], list(range(2, 11)))
+        self.assertEqual(result.observations[0].match_reason, "Original")
+        self.assertEqual(result.observations[9].match_reason, "Retry")
+
+    def test_output_limit_splits_until_rows_fit_and_blocks_overlap(self) -> None:
+        raw = _raw_table(("", "Berichtsjahr 2018"), ("Position 1", "1.00"),
+                         extra_rows=tuple((f"Position {i}", "1.00") for i in range(2, 18)))
+        table = reconstruct_compact_tables({"document": {"tables": [raw]}}, 2018)[0]
+        def respond(request):
+            numbers = [int(line.split()[0]) for line in request.input_data["lines"].splitlines()]
+            # The first eight calls exercise repeated splitting, including more
+            # than the normal correction budget for a row.
+            if len(provider.requests) <= 8:
+                return {"matches": [], "_output_truncated": True}
+            return {"matches": [{"row": n, "feature": None, "candidates": [],
+                                  "kind": "unknown", "reason": "No match"} for n in numbers]}
+        provider = FakeProvider(respond)
+        result = extract_tables((table,), import_id="i", farm_id="f", reporting_year=2018,
+                                catalog=self.catalog, provider=provider, max_rows=16)
+        self.assertEqual(len(result.observations), 17)
+        self.assertTrue(all(item.match_reason == "No match" for item in result.observations))
+        self.assertEqual([int(line.split()[0]) for line in provider.requests[-1].input_data["lines"].splitlines()], list(range(9, 18)))
 
     def test_docling_reconstructs_kasse_row_and_keeps_source_coordinates(self) -> None:
         raw = _raw_table(
