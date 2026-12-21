@@ -9262,71 +9262,78 @@
 ],
 "approximate": [
 {
-"text": "Investitionen: Wertschriften, Geldanlagen",
-"aliases": ["Investitionen in Finanzanlagen"],
+"text": "Investitionen: Finanzanlagen, Wertschriften, Geldanlagen",
+"aliases": ["Investissements en immobilisations financières, titres et placements financiers", "Investimenti in immobilizzazioni finanziarie, titoli e investimenti finanziari"],
 "feature_nr": "P410_1041_31000"
 },
 {
 "text": "Investitionen: Mobile Sachanlagen",
-"aliases": ["Investitionen in mobilen Sachanlagen"],
+"aliases": ["Investissements en immobilisations corporelles meubles", "Investissements en machines et véhicules", "Investimenti in immobilizzazioni materiali mobili", "Investimenti in macchinari e veicoli"],
 "feature_nr": "P410_1041_33000"
 },
 {
 "text": "Investitionen: Immobile Sachanlagen",
-"aliases": ["Investitionen in immobilen Sachanlagen"],
+"aliases": ["Investissements en immobilisations corporelles immeubles", "Investimenti in immobilizzazioni materiali immobili"],
 "feature_nr": "P410_1041_36000"
 },
 {
 "text": "Investitionen: Immaterielle Anlagen, Aktivierter Aufwand",
+"aliases": ["Investissements en immobilisations incorporelles et charges activées", "Investimenti in immobilizzazioni immateriali e costi capitalizzati"],
 "feature_nr": "P410_1041_38000"
 },
 {
-"text": "Desinvestitionen: Wertschriften, Geldanlagen",
+"text": "Desinvestitionen: Finanzanlagen, Wertschriften, Geldanlagen",
+"aliases": ["Désinvestissements en immobilisations financières, titres et placements financiers", "Disinvestimenti in immobilizzazioni finanziarie, titoli e investimenti finanziari"],
 "feature_nr": "P410_1081_31000"
 },
 {
 "text": "Desinvestitionen: Mobile Sachanlagen",
+"aliases": ["Désinvestissements en immobilisations corporelles meubles", "Désinvestissements en machines et véhicules : valeur comptable des biens vendus", "Disinvestimenti in immobilizzazioni materiali mobili", "Disinvestimenti in macchinari e veicoli: valore contabile dei beni venduti"],
 "feature_nr": "P410_1081_33000"
 },
 {
 "text": "Desinvestitionen: Immobile Sachanlagen",
+"aliases": ["Désinvestissements en immobilisations corporelles immeubles", "Désinvestissements immobiliers : valeur comptable des immeubles vendus", "Disinvestimenti in immobilizzazioni materiali immobili", "Disinvestimenti immobiliari: valore contabile degli immobili venduti"],
 "feature_nr": "P410_1081_36000"
 },
 {
 "text": "Desinvestitionen: Immaterielle Anlagen, Aktivierter Aufwand",
+"aliases": ["Désinvestissements en immobilisations incorporelles et charges activées", "Disinvestimenti in immobilizzazioni immateriali e costi capitalizzati"],
 "feature_nr": "P410_1081_38000"
 },
 {
 "text": "Zusätzliches Fremdkapital",
-"aliases": ["Aufnahme von anderen langfristigen Verbindlichkeiten"],
+"aliases": ["Aufnahme von anderen langfristigen Verbindlichkeiten", "Augmentation des autres dettes à long terme", "Financement externe supplémentaire", "Accensione di altri debiti a lungo termine", "Capitale di terzi aggiuntivo"],
 "feature_nr": "P410_1042_65100"
 },
 {
 "text": "Einlagen aus dem Privatvermögen",
-"aliases": ["Einzahlungen aus dem Privatvermögen"],
+"aliases": ["Einzahlungen aus dem Privatvermögen", "Apports provenant du patrimoine privé", "Versamenti dal patrimonio privato"],
 "feature_nr": "P410_1100_82110"
 },
 {
 "text": "Auszahlungen ins Privatvermögen",
+"aliases": ["Versements au patrimoine privé", "Versamenti al patrimonio privato"],
 "feature_nr": "P410_1100_82510"
 },
 {
 "text": "Tilgung Fremdkapital",
-"aliases": ["Rückzahlungen von anderen langfristigen Verbindlichkeiten"],
+"aliases": ["Rückzahlungen von anderen langfristigen Verbindlichkeiten", "Remboursement de dettes à long terme", "Remboursement des autres dettes à long terme", "Rimborso di debiti a lungo termine", "Rimborso di altri debiti a lungo termine"],
 "feature_nr": "P410_1082_65100"
 },
-
 {
 "text": "Privatverbrauch",
+"aliases": ["Consommation privée", "Consumo privato"],
 "feature_nr": "P100_1100_62000"
 },
 {
 "text": "Privates Nebeneinkommen",
-"aliases": ["Lohneinkommen"],
+"aliases": ["Lohneinkommen", "Revenu accessoire privé", "Revenu salarial", "Reddito accessorio privato", "Reddito da lavoro dipendente"],
 "feature_nr": "P530_1120_13013"
 }
 ],
 "sign_rules": [
+
 {
 "source_feature_segment": "P410_1041_",
 "when": "negative",
@@ -9334,3 +9341,7 @@
 }
 ]
 }
+
+
+
+
