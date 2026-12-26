@@ -7,7 +7,7 @@ from spe_autoimport.aggregation import _exact_sum
 from spe_autoimport.contracts import RowKind
 
 
-def client_result(result, *, include_evidence=False):
+def client_result(result, *, include_evidence=False, documents=None):
     observations = {item.observation_id: item for item in result.observations}
     groups = defaultdict(dict)
     group_review = set()
@@ -27,7 +27,13 @@ def client_result(result, *, include_evidence=False):
         if item.normalized_amount is None:
             value["raw_amount"] = item.raw_amount
         if include_evidence:
-            value["source_refs"] = [ref.to_dict() for ref in item.source_refs]
+            refs = {"label": [], "amount": []}
+            for ref in item.source_refs:
+                location = result.source_locations.get(ref.source_id)
+                if location is not None:
+                    label, coordinates = location
+                    refs["label" if label else "amount"].append(coordinates)
+            value["source_refs"] = refs
         return value
 
     output = []
@@ -57,6 +63,8 @@ def client_result(result, *, include_evidence=False):
     unmatched = [{"value": item.normalized_amount, "source": [source(item)], "needs_review": True}
                  for item in result.observations if item.observation_id not in mapped]
     payload = {"feature_level": output, "observation_level": unmatched}
+    if documents is not None:
+        payload["documents"] = documents
     if include_evidence and (result.needs_review or any(
         entry.get("needs_review") for entry in output + unmatched
     )):

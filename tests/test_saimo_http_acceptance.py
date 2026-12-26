@@ -71,13 +71,11 @@ class SaimoHttpAcceptanceHarnessTests(unittest.TestCase):
             "feature": "P530_1120_13013", "value": 25200.0, "needs_review": True,
             "source": [{
                 "row": "Lohneinkommen", "amount": "25200.00",
-                "source_refs": [{
-                    "document_id": expected_source["document_id"],
-                    "page_id": expected_source["page_id"],
-                    "table_id": expected_source["table_id"],
-                    "row_id": expected_source["row_id"],
-                    "cell_id": expected_source["amount_cell_id"],
-                }],
+                "source_refs": {"label": [], "amount": [{
+                    "doc": int(expected_source["document_id"].split("-")[-1]),
+                    "p": int(expected_source["page_id"].split(":")[-1]),
+                    "x": [0.1, 0.2], "y": [0.3, 0.4],
+                }]},
             }],
         }
         checked = _verify_reviewed_approximate_result(
@@ -93,7 +91,7 @@ class SaimoHttpAcceptanceHarnessTests(unittest.TestCase):
             )
 
         entry["needs_review"] = True
-        entry["source"][0]["source_refs"][0]["page_id"] = "doc-1:page:00002"
+        entry["source"][0]["source_refs"]["amount"][0]["p"] = 2
         with self.assertRaisesRegex(AssertionError, "source provenance"):
             _verify_reviewed_approximate_result(
                 result, {"feature_level": [entry]}, expected_source=expected_source

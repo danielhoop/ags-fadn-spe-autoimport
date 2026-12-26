@@ -49,7 +49,8 @@ def test_examples_and_contract():
     for status, response in responses.items():
         if status != "200":
             content = response["content"]["application/json"]
-            jsonschema.Draft202012Validator(error).validate(content["example"])
+            if status != "409":
+                jsonschema.Draft202012Validator(error).validate(content["example"])
             jsonschema.Draft202012Validator({**spec, "$ref": content["schema"]["$ref"]}).validate(content["example"])
     assert "503" in responses and "Retry-After" in responses["503"]["headers"]
     assert "security" not in spec

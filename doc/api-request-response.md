@@ -47,9 +47,12 @@ curl -i -X POST http://localhost:8000/v1/imports \
   -F 'documents=@tests/data/abschluesse/Agro-Office.pdf;type=application/pdf'
 ```
 
-The request waits for processing and returns HTTP 200 with a JSON result when
-successful. Use the actual farm and financial year for a real import; these
-smoke-test metadata values are examples.
+The request normally waits for processing and returns HTTP 200 with a JSON
+result when successful. If the embedded PDF text indicates a different
+financial year, it returns HTTP 409 with a ticket while processing continues.
+See [Financial year conflict](#financial-year-conflict). Use the actual farm
+and financial year for a real import; these smoke-test metadata values are
+examples.
 
 ## Request
 
@@ -65,12 +68,72 @@ Send a `multipart/form-data` request containing:
   case; it controls processing order independently of multipart part order.
   Pages in a PDF are processed in their original order.
 
+## Financial year conflict
+
+Before processing, the service checks embedded PDF text for an explicit named
+financial-period date range and compares its ending year with `financial_year`.
+Images, PDFs without usable embedded text, and documents without a decisive
+match continue through the normal pipeline. This check does not use OCR or an
+LLM. A conflict is a potential validation error; processing continues in the
+background with the supplied metadata. Column periods are classified using the
+single document year identified in the conflict evidence.
+
+The import returns HTTP **409** with evidence and a ticket, for example:
+
+```json
+{
+  "code": "financial_year_conflict",
+  "message": "The document may belong to a different financial year.",
+  "financial_year": 2019,
+  "evidence": [
+    {
+      "document": "report.pdf",
+      "page": 1,
+      "text": "Geschäftsjahr 01.01.2018-31.12.2018",
+      "year": 2018
+    }
+  ],
+  "ticket": "example-ticket"
+}
+```
+
+`document` is the uploaded filename and `page` is one-based. The actual ticket
+is an opaque secret: retain it securely and substitute it in the following call
+if the client decides to retrieve the result despite the potential conflict:
+
+```text
+GET /v1/imports/tickets/{ticket}
+```
+
+For example, using the actual ticket value:
+
+```bash
+curl -i "http://localhost:8000/v1/imports/tickets/<ticket>"
+```
+
+The request waits while processing is in progress; the server checks the shared
+SQLite record every two seconds. When ready, it returns the normal HTTP 200
+result described below, or the processing error and its HTTP status. The result
+is **one-time use**: an unknown, expired, or already consumed ticket returns
+HTTP 404. If multiple clients request the same ticket, only one can consume the
+result; the others receive 404. A client disconnect while waiting does not
+cancel the background import.
+
+Completed results are stored until retrieved or for up to 60 minutes after
+completion. Expired records are removed when a ticket is created or requested.
+All service processes must share the same ticket database to support retrieval
+across processes. If a worker crashes, the ticket becomes a retrievable 503
+after the configured processing timeout plus 60 seconds. See the
+[HTTP guide](saimo-http-contract.md#financial-year-conflicts-and-tickets) for
+storage configuration and deployment details.
+
 ## Successful response
 
 A completed import returns HTTP 200 and JSON. Both arrays are always present:
 
 ```json
 {
+  "documents": [{"id": 1, "name": "Agro-Office.pdf"}],
   "feature_level": [
     {
       "feature": "P410_1100_21000",
@@ -80,14 +143,10 @@ A completed import returns HTTP 200 and JSON. Both arrays are always present:
           "row": "1000 Kasse",
           "col": "Berichtsjahr 2024",
           "amount": "2558.95",
-          "source_refs": [
-            {
-              "source_id": "source-1",
-              "document_id": "doc-1",
-              "page_id": "doc-1:page:00001",
-              "table_id": "doc-1:table:0001"
-            }
-          ]
+          "source_refs": {
+            "label": [{"doc": 1, "p": 2, "x": [0.1, 0.3], "y": [0.2, 0.22]}],
+            "amount": [{"doc": 1, "p": 2, "x": [0.7, 0.8], "y": [0.2, 0.22]}]
+          }
         }
       ]
     }
@@ -105,10 +164,12 @@ A completed import returns HTTP 200 and JSON. Both arrays are always present:
 - Each source has a row label (`row`), column heading (`col`, possibly `null`),
   and normalized decimal `amount` as a string. If an amount cannot be read,
   `amount` and `value` are `null` and `raw_amount` preserves the original text.
-  Source amounts reflect mapping sign rules. `source_refs` provides provenance;
-  each reference has `source_id`, `document_id`, `page_id`, and `table_id`,
-  and may also include `row_id`, `column_id`, `cell_id`, and `item_ref`.
-  Reference fields other than `source_id` may be `null`.
+  Source amounts reflect mapping sign rules. `source_refs` has `label` and
+  `amount` arrays of locations. `doc` refers to the response's `documents`
+  list; IDs and `p` (page) are one-based. `x` and `y` are normalized
+  `[minimum, maximum]` coordinates, with the origin at the page's top left.
+  An unavailable or ambiguous page is `null`; unavailable rectangles have
+  both `x` and `y` set to `null`. An empty array means no reference exists.
 - `needs_review: true` can appear on individual feature entries and at the
   response level; response-level `review_reasons` may explain why. Review
   flagged results before using them. Parse numeric values with decimal-aware
@@ -120,7 +181,7 @@ For example, an unreadable, unmapped observation can appear as:
 {
   "value": null,
   "source": [{"row": "Unresolved row", "col": "Konti", "amount": null,
-              "raw_amount": "unreadable", "source_refs": []}],
+              "raw_amount": "unreadable", "source_refs": {"label": [], "amount": []}}],
   "needs_review": true
 }
 ```

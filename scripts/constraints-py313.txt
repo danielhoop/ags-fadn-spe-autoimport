@@ -1,5 +1,5 @@
 # Resolved for CPython 3.13 and Docling 2.159.0 with the rapidocr extra.
-# Also pins the pytest runner used by scripts/requirements-test.txt.
+# Also pins the pytest runner used by scripts/tests/requirements-test.txt.
 # Keep the runtime pins in sync with pyproject.toml when updating Docling.
 accelerate==1.16.0
 annotated-doc==0.0.7

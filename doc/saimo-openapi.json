@@ -276,6 +276,215 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Potential financial year conflict; processing continues and the ticket retrieves its result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancialYearConflict"
+                },
+                "example": {
+                  "code": "financial_year_conflict",
+                  "message": "The document may belong to a different financial year.",
+                  "financial_year": 2019,
+                  "ticket": "example-ticket",
+                  "evidence": [
+                    {
+                      "document": "report.pdf",
+                      "page": 1,
+                      "year": 2018,
+                      "text": "Geschäftsjahr 01.01.2018-31.12.2018"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/imports/tickets/{ticket}": {
+      "get": {
+        "operationId": "getImportTicket",
+        "description": "Polls shared ticket state every two seconds, then atomically consumes the one-time result. Concurrent retrievals can only consume a result once.",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed extraction, including review-required results.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinalResult"
+                },
+                "examples": {
+                  "clean": {
+                    "value": {
+                      "feature_level": [
+                        {
+                          "feature": "a1",
+                          "value": 11,
+                          "source": [
+                            {
+                              "row": "123 Maschinen",
+                              "col": "31.12.2023",
+                              "amount": "23"
+                            },
+                            {
+                              "row": "124 Apparate",
+                              "col": "31.12.2023",
+                              "amount": "-12"
+                            }
+                          ]
+                        }
+                      ],
+                      "observation_level": []
+                    }
+                  },
+                  "needs_review": {
+                    "value": {
+                      "feature_level": [
+                        {
+                          "feature": "b2",
+                          "value": 4.5,
+                          "source": [
+                            {
+                              "row": "345 Tierzukauf",
+                              "col": "Berichtsjahr",
+                              "amount": "4.5"
+                            }
+                          ],
+                          "needs_review": true
+                        },
+                        {
+                          "feature": "b2",
+                          "value": 1,
+                          "source": [
+                            {
+                              "row": "346 Kraftfutter",
+                              "col": "Berichtsjahr",
+                              "amount": "1"
+                            }
+                          ]
+                        }
+                      ],
+                      "observation_level": [
+                        {
+                          "value": null,
+                          "source": [
+                            {
+                              "row": "Unbekannt",
+                              "col": "Berichtsjahr",
+                              "amount": null,
+                              "raw_amount": "?"
+                            }
+                          ],
+                          "needs_review": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or already consumed ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Document cannot be processed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unprocessable_document",
+                  "message": "Document cannot be processed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "internal_error",
+                  "message": "Internal failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "provider_failed",
+                  "message": "Provider failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service is unavailable or concurrency is saturated; Retry-After is seconds when present",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "saturated",
+                  "message": "Concurrency saturated; Retry-After is seconds"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds before retrying."
+              }
+            }
+          },
+          "504": {
+            "description": "Processing deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "processing_timeout",
+                  "message": "Processing deadline exceeded"
+                }
+              }
+            }
           }
         }
       }
@@ -293,8 +502,36 @@
           "observation_level"
         ],
         "properties": {
-          "needs_review": {"const": true},
-          "review_reasons": {"type": "array", "items": {"type": "string"}},
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+          "needs_review": {
+            "const": true
+          },
+          "review_reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "feature_level": {
             "type": "array",
             "items": {
@@ -344,63 +581,165 @@
                         "type": "string"
                       },
                       "source_refs": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "source_id",
-                            "document_id",
-                            "page_id",
-                            "table_id"
-                          ],
-                          "properties": {
-                            "source_id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "document_id": {
-                              "type": [
-                                "string",
-                                "null"
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "label",
+                          "amount"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "doc",
+                                "p",
+                                "x",
+                                "y"
                               ],
-                              "pattern": "^doc-[1-9][0-9]*$"
-                            },
-                            "page_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "table_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "row_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "column_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "cell_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "item_ref": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
+                              "properties": {
+                                "doc": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "p": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "x": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "y": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "amount": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "doc",
+                                "p",
+                                "x",
+                                "y"
+                              ],
+                              "properties": {
+                                "doc": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "p": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "x": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "y": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
                             }
                           }
                         }
@@ -535,63 +874,165 @@
                         "type": "string"
                       },
                       "source_refs": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "source_id",
-                            "document_id",
-                            "page_id",
-                            "table_id"
-                          ],
-                          "properties": {
-                            "source_id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "document_id": {
-                              "type": [
-                                "string",
-                                "null"
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "label",
+                          "amount"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "doc",
+                                "p",
+                                "x",
+                                "y"
                               ],
-                              "pattern": "^doc-[1-9][0-9]*$"
-                            },
-                            "page_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "table_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "row_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "column_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "cell_id": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "item_ref": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
+                              "properties": {
+                                "doc": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "p": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "x": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "y": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "amount": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "doc",
+                                "p",
+                                "x",
+                                "y"
+                              ],
+                              "properties": {
+                                "doc": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "p": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1
+                                },
+                                "x": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "y": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      ],
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
                             }
                           }
                         }
@@ -700,6 +1141,56 @@
           "message": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      },
+      "FinancialYearConflict": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "financial_year",
+          "evidence",
+          "ticket"
+        ],
+        "properties": {
+          "code": {
+            "const": "financial_year_conflict"
+          },
+          "message": {
+            "type": "string"
+          },
+          "financial_year": {
+            "type": "integer"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "document",
+                "page",
+                "text",
+                "year"
+              ],
+              "properties": {
+                "document": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "ticket": {
+            "type": "string"
           }
         }
       }

@@ -25,6 +25,8 @@ from spe_autoimport.mapping import MappingCatalog, MappingLoadError
 from spe_autoimport.model_setup import _expected_manifest
 from spe_autoimport.openai_adapter import OpenAIAdapterError, OpenAIConfigurationError, OpenAIProvider
 from spe_autoimport.service import ImportConversionFailed, ImportService, NoUsableObservations
+from spe_autoimport.tickets import Tickets
+from spe_autoimport.year_validation import find_conflict
 
 # Uvicorn configures this logger hierarchy for the service entry point, so
 # operational INFO events reach its standard error handler in production.
@@ -40,6 +42,7 @@ class HttpConfig:
     max_concurrent: int = 1
     retry_after_seconds: int = 1
     work_root: Path | None = None
+    ticket_db: Path | None = None
 
     def __post_init__(self):
         self.batch_config()
@@ -102,6 +105,7 @@ class ImportHttp:
         self.readiness_diagnostics = tuple(readiness_diagnostics)
         self.active = {}
         self.closing = False
+        self.tickets = Tickets(config.ticket_db or (Path(".tmp") / "import-tickets.sqlite3"), config.timeout_seconds)
 
     def begin_shutdown(self):
         self.closing = True
@@ -148,14 +152,40 @@ class ImportHttp:
         stop = threading.Event()
         self.active[handler] = stop
         try:
-            with TemporaryDirectory(prefix="spe-http-", dir=self.config.work_root) as directory:
+            temp = TemporaryDirectory(prefix="spe-http-", dir=self.config.work_root)
+            transferred = False
+            try:
+                directory = temp.name
                 upload_started = time.perf_counter()
                 upload, import_request = await receive_upload(request, Path(directory), self.config)
                 _LOGGER.info("import_stage request_id=%s stage=upload status=ok duration_ms=%.1f",
                              request_id, (time.perf_counter() - upload_started) * 1000)
-                reply = await self.process(request, upload, import_request, stop, request_id)
+                def inspect_upload():
+                    upload.validate_media(stop)
+                    return find_conflict(upload, import_request.metadata.financial_year)
+                inspection = asyncio.create_task(asyncio.to_thread(inspect_upload))
+                try:
+                    evidence = await asyncio.shield(inspection)
+                finally:
+                    await _join_worker(inspection)
+                if evidence:
+                    ticket = await asyncio.to_thread(self.tickets.create)
+                    task = asyncio.create_task(self.background_import(
+                        upload, import_request, stop, request_id, ticket, temp,
+                        reporting_year=evidence[0]["year"]))
+                    self.active[task] = stop
+                    transferred = True
+                    reply = JSONResponse({"code": "financial_year_conflict", "message": "The document may belong to a different financial year.",
+                                          "financial_year": import_request.metadata.financial_year,
+                                          "evidence": evidence, "ticket": ticket}, status_code=409,
+                                         headers={"X-Request-ID": request_id})
+                else:
+                    reply = await self.process(request, upload, import_request, stop, request_id)
                 status = reply.status_code
                 return reply
+            finally:
+                if not transferred:
+                    temp.cleanup()
         except ClientDisconnect:
             # The transport is already gone.
             status = 499
@@ -191,7 +221,48 @@ class ImportHttp:
             _LOGGER.info("import_complete request_id=%s status=%s duration_ms=%.1f",
                          request_id, status, (time.perf_counter() - request_started) * 1000)
 
-    async def process(self, request, upload, import_request, stop, request_id):
+    async def background_import(self, upload, import_request, stop, request_id, ticket, temp, *, reporting_year):
+        class BackgroundRequest:
+            async def receive(self):
+                await asyncio.Future()
+        try:
+            try:
+                response = await self.process(BackgroundRequest(), upload, import_request, stop, request_id,
+                                              reporting_year=reporting_year)
+            except asyncio.CancelledError:
+                response = _error(503, request_id=request_id)
+            except NoUsableObservations:
+                response = _error(422, request_id=request_id)
+            except (ConversionTimedOut, RequestStopped):
+                response = _error(504, request_id=request_id)
+            except (OpenAIAdapterError, CorrectionExhausted, StructuredResponseError):
+                response = _error(502, request_id=request_id)
+            except Exception:
+                response = _error(500, request_id=request_id)
+            await asyncio.to_thread(self.tickets.finish, ticket, (response.status_code, response.body))
+        finally:
+            self.active.pop(asyncio.current_task(), None)
+            temp.cleanup()
+
+    async def ticket_result(self, request):
+        ticket = request.path_params["ticket"]
+        await asyncio.to_thread(self.tickets.cleanup)
+        disconnected = asyncio.create_task(_wait_for_disconnect(request.receive))
+        try:
+            while True:
+                result = await asyncio.to_thread(self.tickets.take, ticket)
+                if result is None:
+                    return JSONResponse({"code": "ticket_not_found", "message": "Ticket not found."}, status_code=404)
+                if result[0] == "ready":
+                    return Response(result[2], status_code=result[1], media_type="application/json")
+                done, _ = await asyncio.wait({disconnected}, timeout=2)
+                if done:
+                    return Response(status_code=499)
+        finally:
+            disconnected.cancel()
+            await asyncio.gather(disconnected, return_exceptions=True)
+
+    async def process(self, request, upload, import_request, stop, request_id, *, reporting_year=None):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.config.timeout_seconds
 
@@ -213,9 +284,14 @@ class ImportHttp:
                 _LOGGER.info("import_stage request_id=%s stage=%s status=%s duration_ms=%.1f",
                              request_id, stage, stage_status, duration_ms)
 
-            result = self.service.run(import_request, cancellation_event=stop,
-                                      timing_callback=report_timing)
-            return result.to_client_json(include_evidence=True)
+            options = {"cancellation_event": stop, "timing_callback": report_timing}
+            if reporting_year is not None:
+                options["reporting_year"] = reporting_year
+            result = self.service.run(import_request, **options)
+            names_by_path = {path: name for name, (path, _) in upload.documents.items()}
+            documents = [{"id": index, "name": names_by_path[path]}
+                         for index, path in enumerate(import_request.documents, 1)]
+            return result.to_client_json(include_evidence=True, documents=documents)
 
         worker = asyncio.create_task(asyncio.to_thread(run))
         disconnect = asyncio.create_task(_wait_for_disconnect(request.receive))
@@ -287,6 +363,7 @@ def create_app(*, config=None, service=None):
     http = ImportHttp(config, service, readiness_diagnostics)
     app = Starlette(routes=[
         Route("/v1/imports", http.imports, methods=["POST"]),
+        Route("/v1/imports/tickets/{ticket}", http.ticket_result, methods=["GET"]),
         Route("/healthz", http.health),
         Route("/readyz", http.readiness),
     ], lifespan=http.lifespan)
@@ -305,6 +382,7 @@ def main():
         max_concurrent=int(os.getenv("SPE_HTTP_MAX_CONCURRENT", "1")),
         retry_after_seconds=int(os.getenv("SPE_HTTP_RETRY_AFTER_SECONDS", "1")),
         work_root=Path(os.environ["SPE_HTTP_WORK_ROOT"]) if os.getenv("SPE_HTTP_WORK_ROOT") else None,
+        ticket_db=Path(os.environ["SPE_HTTP_TICKET_DB"]) if os.getenv("SPE_HTTP_TICKET_DB") else None,
     )
     app = create_app(config=config)
 

@@ -883,14 +883,15 @@ class ImportResult:
     diagnostics: tuple[ReviewDiagnostic, ...]
     needs_review: bool
     review_reasons: tuple[str, ...] = ()
+    source_locations: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
-    def to_client_dict(self, *, include_evidence=False) -> dict[str, Any]:
+    def to_client_dict(self, *, include_evidence=False, documents=None) -> dict[str, Any]:
         from spe_autoimport.client_result import client_result
-        return client_result(self, include_evidence=include_evidence)
+        return client_result(self, include_evidence=include_evidence, documents=documents)
 
-    def to_client_json(self, *, include_evidence=False) -> str:
+    def to_client_json(self, *, include_evidence=False, documents=None) -> str:
         from spe_autoimport.client_result import dumps_client_result
-        return dumps_client_result(self.to_client_dict(include_evidence=include_evidence))
+        return dumps_client_result(self.to_client_dict(include_evidence=include_evidence, documents=documents))
 
     def __post_init__(self) -> None:
         _nonempty(self.import_id, "import_id")

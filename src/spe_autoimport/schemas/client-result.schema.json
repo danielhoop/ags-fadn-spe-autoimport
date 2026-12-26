@@ -8,6 +8,27 @@
     "observation_level"
   ],
   "properties": {
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "needs_review": {"const": true},
     "review_reasons": {"type": "array", "items": {"type": "string"}},
     "feature_level": {
@@ -59,63 +80,165 @@
                   "type": "string"
                 },
                 "source_refs": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "source_id",
-                      "document_id",
-                      "page_id",
-                      "table_id"
-                    ],
-                    "properties": {
-                      "source_id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "document_id": {
-                        "type": [
-                          "string",
-                          "null"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "amount"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "doc",
+                          "p",
+                          "x",
+                          "y"
                         ],
-                        "pattern": "^doc-[1-9][0-9]*$"
-                      },
-                      "page_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "table_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "row_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "column_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "cell_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "item_ref": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "properties": {
+                          "doc": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "p": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "x": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "y": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "amount": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "doc",
+                          "p",
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "doc": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "p": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "x": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "y": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   }
@@ -250,63 +373,165 @@
                   "type": "string"
                 },
                 "source_refs": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "source_id",
-                      "document_id",
-                      "page_id",
-                      "table_id"
-                    ],
-                    "properties": {
-                      "source_id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "document_id": {
-                        "type": [
-                          "string",
-                          "null"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "amount"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "doc",
+                          "p",
+                          "x",
+                          "y"
                         ],
-                        "pattern": "^doc-[1-9][0-9]*$"
-                      },
-                      "page_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "table_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "row_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "column_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "cell_id": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "item_ref": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "properties": {
+                          "doc": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "p": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "x": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "y": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "amount": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "doc",
+                          "p",
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "doc": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "p": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1
+                          },
+                          "x": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "y": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                ],
+                                "minItems": 2,
+                                "maxItems": 2
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   }

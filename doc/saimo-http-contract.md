@@ -105,7 +105,7 @@ Counts and byte limits are enforced during upload. Metadata is limited to 64 KiB
 
 Processing converts files locally with Docling, reconstructs compact ordered table rows, classifies headers deterministically first, and uses the focused header fallback only for unresolved columns. Semantic extraction receives eligible compact rows and active feature names. Python retains file/page/table/cell provenance, validates returned references, applies mappings and sign rules, and aggregates decimal values. Difference and percentage columns do not become current/previous values by position. Unresolved roles or mappings remain flagged for review instead of fabricating matches. Readiness diagnostics identify missing local model assets, mapping configuration and `API_KEY_SPE`. Remote authentication, quota or model-access errors are returned as sanitized provider errors with the request ID for correlation.
 
-A 200 response contains `feature_level` and `observation_level` arrays. Feature entries have `feature`, numeric `value`, and a `source` array with `row`, `col` and decimal-string `amount`. Source amounts are normalized after the one mapping sign-rule step. Clean contributions sum by feature alone; if any contribution needs review, all contributions for that feature stay separate, with individual flags retained. Group-level overlap risks also prevent summation. Unmapped observations go in `observation_level` with `needs_review: true`; unreadable values remain null with `raw_amount` in the source. Numeric values require decimal-aware parsing; use `ImportResult.to_client_json()` for exact JSON number serialization. The internal `to_dict()` remains a diagnostic intermediate with observation references and no feature totals. `ImportService.run_client()` exposes the client payload as a Decimal-bearing dictionary.
+A 200 response contains `documents`, `feature_level` and `observation_level` arrays. Document IDs start at 1 and follow the requested document order. Each source's `source_refs` separates label and amount locations; `doc` references a document ID, `p` is a one-based page, and `x` and `y` are normalized minimum/maximum coordinates with a top-left origin. Unavailable geometry is null. Feature entries have `feature`, numeric `value`, and a `source` array with `row`, `col` and decimal-string `amount`. Source amounts are normalized after the one mapping sign-rule step. Clean contributions sum by feature alone; if any contribution needs review, all contributions for that feature stay separate, with individual flags retained. Group-level overlap risks also prevent summation. Unmapped observations go in `observation_level` with `needs_review: true`; unreadable values remain null with `raw_amount` in the source. Numeric values require decimal-aware parsing; use `ImportResult.to_client_json()` for exact JSON number serialization. The internal `to_dict()` remains a diagnostic intermediate with observation references and no feature totals. `ImportService.run_client()` exposes the client payload as a Decimal-bearing dictionary.
 
 Treat a schema-valid 200 as an extraction result, not as approval to post data.
 An entry-level or response-level `needs_review` flag means the client should
@@ -292,3 +292,36 @@ Run the HTTP and schema checks on Windows:
 ```
 
 The HTTP tests exercise the shared pipeline with controlled conversion and provider inputs. To also run real PNG and JPEG OCR against the scanned statement fixture, set `SPE_RUN_HTTP_IMAGE_OCR=1` before running the same command. The OCR tests default to the repository's `docling-models` directory and accept `SPE_DOCLING_ARTIFACTS_PATH` as an override. These checks use no live OpenAI calls.
+
+### Financial year conflicts and tickets
+
+PDFs with embedded text are checked for explicit named report date ranges before
+conversion. Images and PDFs without usable embedded text follow the normal
+pipeline. The end year is compared with `financial_year`; ambiguous or differing
+periods are not rejected. On a potential conflict, `POST /v1/imports` returns
+**409** with `code: financial_year_conflict`, the supplied year, evidence
+(document filename, one-based page, matched text and year), and an opaque
+`ticket`. Processing continues in the background with the supplied metadata,
+using the single document year identified in the evidence to classify current
+and previous columns.
+
+Call `GET /v1/imports/tickets/{ticket}` to wait for and consume the normal result
+or processing error. The endpoint checks the shared database every two seconds.
+An unknown, expired or consumed ticket returns 404. If multiple clients wait for
+the same ticket, only one can consume the result; the others receive 404. An
+`in_progress` database record is created before background processing starts;
+the result is written when processing finishes and removed atomically when
+retrieved. Stored results expire 60 minutes after completion. Expired results are
+removed when a ticket is created or requested. A waiting client that disconnects
+does not cancel processing. Ticket values grant access to results and must be
+treated as secrets; use a protected connection and restrict database file access.
+
+`SPE_HTTP_TICKET_DB` sets the database path (default
+`.tmp/import-tickets.sqlite3`, relative to the service working directory). All
+service processes must use the same SQLite database on a filesystem that supports
+SQLite locking. Tickets can be retrieved through any of those processes.
+Completed tickets survive a restart, but in-progress analysis does not. If a
+worker crashes, its ticket becomes a retrievable 503 error after the processing
+timeout plus 60 seconds. A graceful shutdown also stores an error where possible.
+Database contents can include financial results and should be protected and
+managed accordingly.

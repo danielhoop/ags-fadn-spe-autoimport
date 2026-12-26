@@ -115,8 +115,10 @@ def test_ordered_pdf_and_image_success_and_review(tmp_path, caplog):
         assert_contract(response)
         assert "12.30" in response.text
         feature, savings = response.json()["feature_level"]
-        assert feature["source"][0]["source_refs"][0]["document_id"] == "doc-2"
-        assert savings["source"][0]["source_refs"][0]["document_id"] == "doc-1"
+        assert response.json()["documents"] == [
+            {"id": 1, "name": "second.png"}, {"id": 2, "name": "../first.pdf"}]
+        assert feature["source"][0]["source_refs"]["amount"][0]["doc"] == 2
+        assert savings["source"][0]["source_refs"]["amount"][0]["doc"] == 1
         jpeg = ("broken.jpg", image("JPEG"), "image/jpeg")
         partial = client.post("/v1/imports", files=parts(docs[0], jpeg))
         assert partial.status_code == 200, partial.text

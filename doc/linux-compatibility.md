@@ -54,7 +54,7 @@ Readiness does not make an OpenAI request.
 Run these from the repository root in the Linux environment after setup:
 
 ```bash
-./.venv-wsl/bin/python -m pip install -r scripts/requirements-test.txt
+./.venv-wsl/bin/python -m pip install -r scripts/tests/requirements-test.txt
 ./.venv-wsl/bin/python -m pip check
 ./.venv-wsl/bin/python -m pytest tests/test_conversion.py tests/test_batch.py tests/test_model_setup.py tests/test_llm_adapter.py tests/test_saimo_contract.py tests/test_saimo_http.py tests/test_saimo_http_acceptance.py tests/test_integration_cache.py -q
 ```

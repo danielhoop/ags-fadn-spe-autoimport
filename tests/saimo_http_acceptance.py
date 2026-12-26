@@ -257,12 +257,10 @@ def _verify_reviewed_approximate_result(result, client_result, *, expected_sourc
                       and Decimal(str(entry["value"])) == Decimal(EXPECTED_APPROXIMATE[1])
                       and any(source.get("row", "").strip() == "Lohneinkommen"
                               and source.get("amount") == EXPECTED_APPROXIMATE[1]
-                              and any(ref.get("document_id") == expected_source["document_id"]
-                                      and ref.get("page_id") == expected_source["page_id"]
-                                      and ref.get("table_id") == expected_source["table_id"]
-                                      and ref.get("row_id") == expected_source["row_id"]
-                                      and ref.get("cell_id") == expected_source["amount_cell_id"]
-                                      for ref in source.get("source_refs", []))
+                              and any(ref.get("doc") == int(expected_source["document_id"].split("-")[-1])
+                                      and ref.get("p") == int(expected_source["page_id"].split(":")[-1])
+                                      and ref.get("x") is not None and ref.get("y") is not None
+                                      for ref in source.get("source_refs", {}).get("amount", []))
                               for source in entry["source"])]
     if not public_matches:
         raise AssertionError(
@@ -402,9 +400,9 @@ def run_acceptance() -> dict[str, object]:
                                  if entry["feature"] == feature
                                  and entry["value"] is not None
                                  and Decimal(str(entry["value"])) == Decimal(amount)
-                                 and any(ref.get("document_id") == "doc-2"
+                                 and any(ref.get("doc") == 2
                                          for source in entry["source"]
-                                         for ref in source.get("source_refs", []))]
+                                         for ref in source.get("source_refs", {}).get("amount", []))]
                 if not final_matches:
                     raise AssertionError(f"final HTTP feature JSON omitted {feature}={amount} from the ordered PDF")
                 account_checks[role_name]["final_feature_json_value"] = amount
